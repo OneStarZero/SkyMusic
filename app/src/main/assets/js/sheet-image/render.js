@@ -10,6 +10,7 @@ function safeNum(val, def) {
 }
 
 function getSafeStyle(st) {
+  if (!st) st = {};
   return Object.assign({}, st, {
     cell: safeNum(st.cell, 22), cellGap: safeNum(st.cellGap, 4),
     gridGapX: safeNum(st.gridGapX, 26), gridGapY: safeNum(st.gridGapY, 30),
@@ -86,6 +87,8 @@ function drawTiledWatermark(ctx, width, height, st) {
 }
 
 export function drawPageToCanvas(canvas, page, pageIndex, globalStartIndex, pageCount, meta, st, scale) {
+  if (!canvas || typeof canvas.getContext !== 'function') return;
+
   const safeSt = getSafeStyle(st);
   const rows = meta.rows || 15;
   const infoItems = meta.infoItems || [];
@@ -98,12 +101,23 @@ export function drawPageToCanvas(canvas, page, pageIndex, globalStartIndex, page
   }
 
   const px = Math.max(0.35, Number(scale) || 1);
-  const w = Math.max(1, Math.round(m.width * px));
-  const h = Math.max(1, Math.round(m.height * px));
+  let w = Math.max(1, Math.round(m.width * px));
+  let h = Math.max(1, Math.round(m.height * px));
 
-  canvas.width = w; canvas.height = h;
+  // 🌟 核心修复 1：限制最大画布尺寸，防止 Android WebView OOM 崩溃 (最大 4000x4000)
+  if (w > 4000 || h > 4000) {
+      const ratio = Math.min(4000 / w, 4000 / h);
+      w = Math.floor(w * ratio);
+      h = Math.floor(h * ratio);
+  }
+
+  canvas.width = w; 
+  canvas.height = h;
   const ctx = canvas.getContext('2d');
-  ctx.setTransform(px, 0, 0, px, 0, 0);
+  
+  // 重新计算 transform 保证比例正常
+  const finalPx = w / m.width;
+  ctx.setTransform(finalPx, 0, 0, finalPx, 0, 0);
   ctx.clearRect(0, 0, m.width, m.height);
   ctx.textBaseline = 'top';
 
@@ -157,6 +171,7 @@ export function drawPageToCanvas(canvas, page, pageIndex, globalStartIndex, page
   const gCols = gridColsFor(rows), gRows = gridRowsFor();
   const cell = safeSt.cell, gap = safeSt.cellGap;
 
+  // 🌟 核心修复 2：防止 page.columns 为空导致的报错
   if (page && page.columns) {
     for (let i = 0; i < page.columns.length; i++) {
       const col = page.columns[i];
@@ -235,8 +250,11 @@ export function drawPageToCanvas(canvas, page, pageIndex, globalStartIndex, page
 export function previewScaleFor(rows, st, infoItemCount, rowsPerPage, cols) {
   const safeSt = getSafeStyle(st);
   const m = measurePage(rows, safeSt, infoItemCount, rowsPerPage, cols);
+  if (!m || !m.width || !m.height) return 1;
+  
   let s = Math.min(window.devicePixelRatio || 1, 2);
   const px = m.width * m.height * s * s;
-  if (px > 24000000) s = Math.sqrt(24000000 / (m.width * m.height));
+  // 为了预览不卡死，限制在 1200 万像素以内
+  if (px > 12000000) s = Math.sqrt(12000000 / (m.width * m.height));
   return Math.max(0.35, s);
 }

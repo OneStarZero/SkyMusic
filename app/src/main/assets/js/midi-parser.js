@@ -1,6 +1,6 @@
 import ToneMidi from '@tonejs/midi';
 import { showToast } from './ui.js';
-import { openSheetImagePreview } from './sheet-image.js';
+import { openSheetImagePreview } from './sheet-image/preview.js';
 import {
     playPreview,
     pausePreview,
@@ -109,7 +109,6 @@ function ensureSheetImageButton(container, onClick) {
 function collectOriginalNotes(midiData, selectedIndices) {
     const notes = [];
     if (!midiData || !midiData.tracks) return notes;
-
     for (let t = 0; t < midiData.tracks.length; t++) {
         if (selectedIndices && !selectedIndices.has(t)) continue;
         const track = midiData.tracks[t];
@@ -130,7 +129,6 @@ function collectOriginalNotes(midiData, selectedIndices) {
 function collectSheetNotes(allNotes) {
     const notes = [];
     if (!allNotes || !allNotes.length) return notes;
-
     for (let i = 0; i < allNotes.length; i++) {
         const n = allNotes[i];
         const midi = KEY_TO_MIDI[n.key];
@@ -172,9 +170,9 @@ export function initMidi() {
     let selectedTrackIndices = new Set();
     let hideResultTimeout = null;
     let lastConvertContext = null;
+    let isConverting = false; // 🌟 防连点锁
 
     /* ==================== 原曲试听 UI ==================== */
-
     const srcPanel = document.getElementById('previewSrcPanel');
     const srcTime = document.getElementById('previewSrcTime');
     const srcState = document.getElementById('previewSrcState');
@@ -186,7 +184,6 @@ export function initMidi() {
     const btnSrcStop = document.getElementById('btnPreviewSrcStop');
 
     /* ==================== 谱面试听 UI ==================== */
-
     const sheetPanel = document.getElementById('previewSheetPanel');
     const sheetTime = document.getElementById('previewSheetTime');
     const sheetState = document.getElementById('previewSheetState');
@@ -196,13 +193,10 @@ export function initMidi() {
     const btnSheetToggle = document.getElementById('btnPreviewSheetToggle');
     const btnSheetStop = document.getElementById('btnPreviewSheetStop');
 
-    // 当前播放来源：'src' | 'sheet' | null
     let currentSource = null;
     let previewBusy = false;
     let lastTotalMs = 0;
-    // 忽略后续原生回调（stopAllPreview / 切换来源时）
     let ignoreNextState = false;
-    // ended 延迟重置定时器
     let endedResetTimer = null;
 
     if (!isPreviewSupported()) {
@@ -211,7 +205,6 @@ export function initMidi() {
     }
 
     /* ==================== 进度条拖动 seek ==================== */
-
     function bindSeek(progressEl) {
         if (!progressEl) return;
         let dragging = false;
@@ -235,10 +228,7 @@ export function initMidi() {
             seekFromEvent(e);
         }, { passive: true });
 
-        progressEl.addEventListener('touchend', function () {
-            dragging = false;
-        });
-
+        progressEl.addEventListener('touchend', function () { dragging = false; });
         progressEl.addEventListener('click', function (e) {
             if (!isActive()) return;
             seekFromEvent(e);
@@ -249,7 +239,6 @@ export function initMidi() {
     bindSeek(sheetProgress);
 
     /* ==================== 面板 UI ==================== */
-
     function resetPanelUI(which) {
         if (which === 'src') {
             if (srcTime) srcTime.textContent = '0:00 / 0:00';
@@ -270,7 +259,6 @@ export function initMidi() {
 
     function updatePanelUI(which, state, progressMs, totalMs) {
         lastTotalMs = totalMs;
-
         const timeEl = which === 'src' ? srcTime : sheetTime;
         const fillEl = which === 'src' ? srcFill : sheetFill;
         const stateEl = which === 'src' ? srcState : sheetState;
@@ -279,10 +267,7 @@ export function initMidi() {
         const playEl = which === 'src' ? btnSrcPlay : btnSheetPlay;
 
         if (timeEl) timeEl.textContent = formatTime(progressMs) + ' / ' + formatTime(totalMs);
-        if (fillEl) {
-            const pct = totalMs > 0 ? Math.min(100, (progressMs / totalMs) * 100) : 0;
-            fillEl.style.width = pct + '%';
-        }
+        if (fillEl) fillEl.style.width = (totalMs > 0 ? Math.min(100, (progressMs / totalMs) * 100) : 0) + '%';
 
         const active = (state === 'playing' || state === 'paused');
 
@@ -305,7 +290,6 @@ export function initMidi() {
             else stateEl.textContent = '未播放';
         }
 
-        // 播放结束：延迟重置，让用户看到「已结束」状态
         if (state === 'ended') {
             showToast('播放结束', 'success');
             if (stateEl) stateEl.textContent = '已结束';
@@ -325,7 +309,6 @@ export function initMidi() {
             return;
         }
 
-        // 停止/错误：只在主动停止时清空，播放切换时忽略
         if (state === 'stopped' || state === 'error') {
             if (ignoreNextState) {
                 if (fillEl) fillEl.style.width = '0%';
@@ -339,14 +322,12 @@ export function initMidi() {
         }
     }
 
-    // 监听原生播放状态
     window.addEventListener('skymusic:preview-state', function (e) {
         const d = e.detail;
         if (!currentSource) return;
         updatePanelUI(currentSource, d.state, d.progressMs, d.totalMs);
     });
 
-    /** 停止当前播放并重置两个面板 */
     function stopAllPreview() {
         ignoreNextState = true;
         if (endedResetTimer) { clearTimeout(endedResetTimer); endedResetTimer = null; }
@@ -358,9 +339,7 @@ export function initMidi() {
         setTimeout(function () { ignoreNextState = false; }, 300);
     }
 
-    /** 统一播放入口 */
     function startPreview(source) {
-        // ★ 连点保护：给出明确反馈，而不是静默忽略
         if (previewBusy) {
             showToast('正在启动播放，请稍候…', 'info');
             return;
@@ -369,34 +348,19 @@ export function initMidi() {
 
         try {
             let notes = null;
-
             if (source === 'src') {
-                if (!currentMidiData) {
-                    showToast('请先选择 MIDI 文件', 'error');
-                    return;
-                }
+                if (!currentMidiData) { showToast('请先选择 MIDI 文件', 'error'); return; }
                 notes = collectOriginalNotes(currentMidiData, selectedTrackIndices);
-                if (!notes.length) {
-                    showToast('请至少勾选一个音轨', 'error');
-                    return;
-                }
+                if (!notes.length) { showToast('请至少勾选一个音轨', 'error'); return; }
             } else {
-                if (!lastConvertContext || !lastConvertContext.allNotes) {
-                    showToast('请先完成一次转谱', 'error');
-                    return;
-                }
+                if (!lastConvertContext || !lastConvertContext.allNotes) { showToast('请先完成一次转谱', 'error'); return; }
                 notes = collectSheetNotes(lastConvertContext.allNotes);
-                if (!notes.length) {
-                    showToast('没有可试听的音符', 'error');
-                    return;
-                }
+                if (!notes.length) { showToast('没有可试听的音符', 'error'); return; }
             }
 
-            // 先设置 currentSource，再停止旧的
             currentSource = source;
             lastTotalMs = calcTotalMs(notes);
 
-            // 停止旧的（忽略 stopped 回调，避免清空 currentSource）
             ignoreNextState = true;
             stopPreview();
             resetPanelUI(source === 'src' ? 'sheet' : 'src');
@@ -404,62 +368,25 @@ export function initMidi() {
             const res = playPreview(notes, lastTotalMs + 500);
             ignoreNextState = false;
 
-            if (!res.ok) {
-                currentSource = null;
-                showToast(res.error || '播放失败', 'error');
-            }
+            if (!res.ok) { currentSource = null; showToast(res.error || '播放失败', 'error'); }
         } finally {
             setTimeout(function () { previewBusy = false; }, 300);
         }
     }
 
-    // 原曲：播放
-    if (btnSrcPlay) {
-        btnSrcPlay.addEventListener('click', function () {
-            startPreview('src');
-        });
-    }
-    // 原曲：暂停/继续
-    if (btnSrcToggle) {
-        btnSrcToggle.addEventListener('click', function () {
-            if (btnSrcToggle.classList.contains('is-paused')) resumePreview();
-            else pausePreview();
-        });
-    }
-    // 原曲：停止
-    if (btnSrcStop) {
-        btnSrcStop.addEventListener('click', function () {
-            stopAllPreview();
-        });
-    }
+    if (btnSrcPlay) btnSrcPlay.addEventListener('click', () => startPreview('src'));
+    if (btnSrcToggle) btnSrcToggle.addEventListener('click', () => btnSrcToggle.classList.contains('is-paused') ? resumePreview() : pausePreview());
+    if (btnSrcStop) btnSrcStop.addEventListener('click', stopAllPreview);
 
-    // 谱面：播放
-    if (btnSheetPlay) {
-        btnSheetPlay.addEventListener('click', function () {
-            startPreview('sheet');
-        });
-    }
-    // 谱面：暂停/继续
-    if (btnSheetToggle) {
-        btnSheetToggle.addEventListener('click', function () {
-            if (btnSheetToggle.classList.contains('is-paused')) resumePreview();
-            else pausePreview();
-        });
-    }
-    // 谱面：停止
-    if (btnSheetStop) {
-        btnSheetStop.addEventListener('click', function () {
-            stopAllPreview();
-        });
-    }
+    if (btnSheetPlay) btnSheetPlay.addEventListener('click', () => startPreview('sheet'));
+    if (btnSheetToggle) btnSheetToggle.addEventListener('click', () => btnSheetToggle.classList.contains('is-paused') ? resumePreview() : pausePreview());
+    if (btnSheetStop) btnSheetStop.addEventListener('click', stopAllPreview);
 
     /* ==================== 结果卡片显隐 ==================== */
-
     function hideResultSmoothly() {
         if (resultCard.style.display === 'none') return;
         resultCard.classList.remove('fade-in');
         resultCard.classList.add('fade-out');
-
         clearTimeout(hideResultTimeout);
         hideResultTimeout = setTimeout(() => {
             resultCard.style.display = 'none';
@@ -468,7 +395,6 @@ export function initMidi() {
     }
 
     /* ==================== 模型切换 ==================== */
-
     const modelContainer = document.getElementById('modelContainer');
     if (modelContainer) {
         modelContainer.addEventListener('click', (e) => {
@@ -478,18 +404,16 @@ export function initMidi() {
             if (window.SkyMusicModels?.map?.[mode]) {
                 window.SkyMusicModels.selected = window.SkyMusicModels.map[mode];
             }
-
-            // 模型变化 → 停止谱面试听 + 隐藏结果卡片
-            if (currentSource === 'sheet') {
-                stopAllPreview();
-            }
+            if (currentSource === 'sheet') stopAllPreview();
             hideResultSmoothly();
             logDiv.style.display = 'none';
             statusDiv.textContent = `已切换至 ${card.querySelector('.model-name')?.textContent || mode}，准备就绪`;
         });
     }
 
+    // 🌟 核心修复：防止 input 的默认事件和原生事件打架导致双弹窗
     dropZone.addEventListener('click', (e) => {
+        if (e.target.tagName === 'INPUT') return;
         if (typeof window.AndroidBridge !== 'undefined' && window.AndroidBridge.openMidiPicker) {
             e.preventDefault();
             window.AndroidBridge.openMidiPicker();
@@ -514,27 +438,18 @@ export function initMidi() {
                 showToast('MIDI 文件读取失败', 'error');
             }
         };
-        xhr.onerror = function () {
-            showToast('MIDI 文件网络读取异常', 'error');
-        };
+        xhr.onerror = function () { showToast('MIDI 文件网络读取异常', 'error'); };
         xhr.send();
     };
 
-    /** 更新原曲试听提示（显示选中轨道数） */
     function updateSrcHint() {
         if (!srcHint) return;
         const count = selectedTrackIndices.size;
-        if (count === 0) {
-            srcHint.textContent = '未勾选任何轨道，无法试听';
-        } else {
-            srcHint.textContent = `将播放已勾选的 ${count} 个轨道`;
-        }
+        srcHint.textContent = count === 0 ? '未勾选任何轨道，无法试听' : `将播放已勾选的 ${count} 个轨道`;
     }
 
     async function processMidiData(arrayBuffer, fileName) {
         if (!arrayBuffer || arrayBuffer.byteLength === 0) { showToast('文件内容为空', 'error'); return; }
-
-        // 换文件时先停止所有试听
         stopAllPreview();
 
         dropZone.classList.add('has-file');
@@ -575,7 +490,6 @@ export function initMidi() {
                     totalNotes += track.notes.length;
                     const instName = track.instrument.name || '未知乐器';
                     instrumentsSet.add(instName);
-
                     let displayName = track.name && track.name.trim() !== "" ? track.name.trim() : `轨道 ${index + 1}`;
 
                     track.notes.forEach(n => {
@@ -584,25 +498,15 @@ export function initMidi() {
                         if (n.time > maxTime) maxTime = n.time;
                     });
 
-                    // 默认全选（除第 10 轨鼓组）
                     if (index !== 9) selectedTrackIndices.add(index);
 
                     const item = document.createElement('div');
                     item.className = `track-item ${selectedTrackIndices.has(index) ? 'active' : ''}`;
                     item.innerHTML = `<div class="track-info"><span class="track-name">${displayName}</span><span class="track-notes">${track.notes.length} 音符 - ${instName}</span></div><div class="check-circle"></div>`;
                     item.addEventListener('click', () => {
-                        if (selectedTrackIndices.has(index)) {
-                            selectedTrackIndices.delete(index);
-                            item.classList.remove('active');
-                        } else {
-                            selectedTrackIndices.add(index);
-                            item.classList.add('active');
-                        }
-
-                        // 轨道变化 → 停止原曲试听 + 刷新提示
-                        if (currentSource === 'src') {
-                            stopAllPreview();
-                        }
+                        if (selectedTrackIndices.has(index)) { selectedTrackIndices.delete(index); item.classList.remove('active'); }
+                        else { selectedTrackIndices.add(index); item.classList.add('active'); }
+                        if (currentSource === 'src') stopAllPreview();
                         updateSrcHint();
                     });
                     trackListContainer.appendChild(item);
@@ -625,10 +529,7 @@ export function initMidi() {
             convertBtn.disabled = false;
             statusDiv.textContent = '准备就绪';
 
-            // 选 MIDI 后显示原曲试听面板
-            if (srcPanel && isPreviewSupported()) {
-                srcPanel.hidden = false;
-            }
+            if (srcPanel && isPreviewSupported()) srcPanel.hidden = false;
             updateSrcHint();
         } catch (err) {
             statusDiv.textContent = '❌ 解析失败';
@@ -642,6 +543,7 @@ export function initMidi() {
     convertBtn.addEventListener('click', (e) => {
         e.preventDefault();
         if (!currentMidiData) return;
+        if (isConverting) return; // 🌟 防止连点
 
         if (selectedTrackIndices.size === 0) { showToast('请至少选择一个音轨！', 'error'); return; }
 
@@ -656,44 +558,34 @@ export function initMidi() {
 
         const modelName = activeModel.shortName || activeModel.name.replace(/^OneStar-/i, '');
 
+        isConverting = true;
         convertBtn.disabled = true;
         convertBtn.querySelector('.btn-text').textContent = '正在提取中...';
 
-        // 转谱前停止谱面试听
-        if (currentSource === 'sheet') {
-            stopAllPreview();
-        }
+        if (currentSource === 'sheet') stopAllPreview();
 
         hideResultSmoothly();
         logDiv.style.display = 'block';
         logDiv.textContent = '';
-
         statusDiv.textContent = `正在使用 ${activeModel.name}...`;
 
         setTimeout(() => {
             try {
                 let rawNotes = [];
                 let extractedCount = 0;
-
                 const selectedArr = Array.from(selectedTrackIndices);
                 let tracksToProcess = currentMidiData.tracks.filter((t, i) => selectedArr.includes(i));
 
                 tracksToProcess.forEach(track => {
                     track.notes.forEach(note => {
                         extractedCount++;
-                        rawNotes.push({
-                            time: Math.round(note.time * 1000),
-                            duration: note.duration || 0,
-                            midi: note.midi,
-                            velocity: note.velocity
-                        });
+                        rawNotes.push({ time: Math.round(note.time * 1000), duration: note.duration || 0, midi: note.midi, velocity: note.velocity });
                     });
                 });
 
                 if (rawNotes.length === 0) throw new Error('无有效音符');
 
                 logDiv.textContent += `[1] 原始识别: ${extractedCount} 个\n`;
-
                 const logger = (msg) => logDiv.textContent += msg + '\n';
                 const filteredRawNotes = applyLongNoteFilterIfEnabled(rawNotes, activeModel, logger);
 
@@ -705,23 +597,13 @@ export function initMidi() {
                 let medianPitch = pitches[Math.floor(pitches.length / 2)];
                 const shift = Math.round((68 - medianPitch) / 12) * 12;
 
-                let mappedNotes = filteredRawNotes.map(n => ({
-                    time: n.time,
-                    duration: n.duration,
-                    key: mapPitchToSky(n.midi, shift),
-                    velocity: n.velocity,
-                    origMidi: n.midi
-                }));
-
+                let mappedNotes = filteredRawNotes.map(n => ({ time: n.time, duration: n.duration, key: mapPitchToSky(n.midi, shift), velocity: n.velocity, origMidi: n.midi }));
                 let processedNotes = activeModel.process(mappedNotes, logger);
 
-                const mergeWindowMs = (typeof activeModel.mergeChordWindowMs === 'number' && activeModel.mergeChordWindowMs >= 0)
-                    ? activeModel.mergeChordWindowMs
-                    : 15;
+                const mergeWindowMs = (typeof activeModel.mergeChordWindowMs === 'number' && activeModel.mergeChordWindowMs >= 0) ? activeModel.mergeChordWindowMs : 15;
 
                 let allNotes = [];
                 if (mergeWindowMs <= 0) {
-                    // 零合并模式（如 SkyRaw）：1:1 完整保留模型输出的每一个音符
                     allNotes = processedNotes.map(n => ({ time: n.time, key: n.key }));
                 } else {
                     let finalNotes = [], lastT = -9999;
@@ -745,35 +627,16 @@ export function initMidi() {
                 if (studioSpeed > 4000) studioSpeed = 4000;
 
                 let baseSongName = document.getElementById('songNameInput').value.trim() || '未命名曲目';
-                if (baseSongName.includes(" || ")) {
-                    baseSongName = baseSongName.split(" || ")[0].trim();
-                }
+                if (baseSongName.includes(" || ")) baseSongName = baseSongName.split(" || ")[0].trim();
                 const finalSongName = `${baseSongName} || ${modelName}`;
 
                 const finalAuthor = document.getElementById('authorInput').value.trim() || '未知作者';
                 const finalTranscriber = document.getElementById('transcriberInput').value.trim() || '_OneStar';
 
-                const skyStudioData = [{
-                    name: finalSongName, author: finalAuthor, transcribedBy: finalTranscriber,
-                    isComposed: false, bpm: studioSpeed, bitsPerPage: 16, pitchLevel: 0, isEncrypted: false,
-                    songNotes: allNotes, model: modelName
-                }];
-
+                const skyStudioData = [{ name: finalSongName, author: finalAuthor, transcribedBy: finalTranscriber, isComposed: false, bpm: studioSpeed, bitsPerPage: 16, pitchLevel: 0, isEncrypted: false, songNotes: allNotes, model: modelName }];
                 pendingTxtContent = JSON.stringify(skyStudioData);
 
-                // ★ 记录本次转换上下文；keyCount 显式写入，供「生成谱面图片」读取（当前模型均 15 键）
-                lastConvertContext = {
-                    sheet: skyStudioData[0],
-                    songName: finalSongName,
-                    baseSongName: baseSongName,
-                    author: finalAuthor,
-                    model: modelName,
-                    transcriber: finalTranscriber,
-                    bpm: studioSpeed,
-                    toleranceMs: mergeWindowMs > 0 ? mergeWindowMs : 25,
-                    keyCount: 15,
-                    allNotes: allNotes
-                };
+                lastConvertContext = { sheet: skyStudioData[0], songName: finalSongName, baseSongName: baseSongName, author: finalAuthor, model: modelName, transcriber: finalTranscriber, bpm: studioSpeed, toleranceMs: mergeWindowMs > 0 ? mergeWindowMs : 25, keyCount: 15, allNotes: allNotes };
 
                 const firstNoteTime = allNotes[0].time;
                 const lastNoteTime = allNotes[allNotes.length - 1].time;
@@ -783,7 +646,6 @@ export function initMidi() {
                 document.getElementById('outDuration').textContent = `${totalDurationSec}s`;
                 document.getElementById('outSpeed').textContent = studioSpeed;
                 document.getElementById('outShift').textContent = (shift > 0 ? '+' : '') + shift;
-
                 document.getElementById('outSongName').textContent = finalSongName;
                 document.getElementById('outAuthor').textContent = finalAuthor;
                 document.getElementById('outModel').textContent = modelName;
@@ -794,15 +656,10 @@ export function initMidi() {
                 resultCard.classList.remove('fade-out');
                 resultCard.classList.add('fade-in');
                 setTimeout(() => resultCard.classList.remove('fade-in'), 500);
-
                 statusDiv.textContent = '✅ 提取完成！';
-
                 setTimeout(() => resultCard.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
 
-                // 谱面试听面板随结果卡片一起显示
-                if (sheetPanel) {
-                    sheetPanel.hidden = false;
-                }
+                if (sheetPanel) sheetPanel.hidden = false;
                 resetPanelUI('sheet');
 
                 const isApp = typeof window.AndroidBridge !== 'undefined';
@@ -811,21 +668,9 @@ export function initMidi() {
                 appActions.style.display = isApp ? 'flex' : 'none';
                 browserActions.style.display = isApp ? 'none' : 'block';
 
-                // ★ 生成谱面图片：keyCount 从上下文取（默认 15），不再硬编码
                 const openImage = () => {
-                    if (!lastConvertContext) {
-                        showToast('请先完成一次转谱', 'error');
-                        return;
-                    }
-                    openSheetImagePreview(lastConvertContext.sheet, {
-                        songName: lastConvertContext.songName,
-                        author: lastConvertContext.author,
-                        model: lastConvertContext.model,
-                        transcriber: lastConvertContext.transcriber,
-                        bpm: lastConvertContext.bpm,
-                        keyCount: lastConvertContext.keyCount || 15,
-                        toleranceMs: lastConvertContext.toleranceMs
-                    });
+                    if (!lastConvertContext) { showToast('请先完成一次转谱', 'error'); return; }
+                    openSheetImagePreview(lastConvertContext.sheet, { songName: lastConvertContext.songName, author: lastConvertContext.author, model: lastConvertContext.model, transcriber: lastConvertContext.transcriber, bpm: lastConvertContext.bpm, keyCount: lastConvertContext.keyCount || 15, toleranceMs: lastConvertContext.toleranceMs });
                 };
 
                 ensureSheetImageButton(appActions, openImage);
@@ -854,9 +699,9 @@ export function initMidi() {
                 statusDiv.textContent = '❌ 转换出错';
                 logDiv.textContent += '错误: ' + err.message;
                 showToast(err.message, 'error');
-                // 转换失败 → 隐藏谱面试听面板
                 if (sheetPanel) sheetPanel.hidden = true;
             } finally {
+                isConverting = false; // 释放锁
                 convertBtn.disabled = false;
                 convertBtn.querySelector('.btn-text').textContent = '✨ 开始提取';
             }

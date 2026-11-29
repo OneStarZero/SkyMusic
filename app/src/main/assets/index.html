@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#0B1120">
-    <title>SkyMusic 0.1.0</title>
+    <title>SkyMusic 0.2.0</title>
     <link rel="stylesheet" href="./css/style.css">
     <link rel="stylesheet" href="./css/loading.css">
 </head>
@@ -19,7 +19,7 @@
     <div class="loader-container">
         <div class="core-glow"></div>
 
-        <h2 class="loading-title">SkyMusic 0.1.0</h2>
+        <h2 class="loading-title">SkyMusic 0.2.0</h2>
         <div class="loading-status" id="loadStatus">正在初始化核心模块...</div>
 
         <div class="progress-track">
@@ -45,7 +45,7 @@
 
     <header class="app-header">
         <h1>光遇 MIDI <span>✨OneStar</span></h1>
-        <p class="subtitle">愿星光指引你，SkyMusic 0.1.0</p>
+        <p class="subtitle">愿星光指引你，SkyMusic 0.2.0</p>
     </header>
 
     <div id="viewMidi">
@@ -185,13 +185,18 @@
             </div>
 
             <div class="action-row" id="actionRow">
+                <!-- App 端操作（含生成图片） -->
                 <div class="btn-group" id="appActions" hidden>
                     <button id="btnSendApp" class="action-btn btn-send">🚀 发送至 App</button>
                     <button id="btnSaveLocal" class="action-btn btn-save">📁 保存至本地</button>
                 </div>
+                <button id="btnGenerateImageApp" class="action-btn btn-image" data-role="sheet-image" style="display:none; margin-top:8px;">🖼️ 生成谱面图片</button>
+                
+                <!-- 浏览器端操作（含生成图片） -->
                 <div id="browserActions" hidden>
                     <button id="btnDownload" class="action-btn btn-download">⬇️ 浏览器直接下载</button>
                 </div>
+                <button id="btnGenerateImageBrowser" class="action-btn btn-image" data-role="sheet-image" style="display:none; margin-top:8px;">🖼️ 生成谱面图片</button>
             </div>
         </div>
     </div>

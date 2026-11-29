@@ -21,7 +21,7 @@ class SkyAccessibilityService : AccessibilityService() {
 
         val builder = GestureDescription.Builder()
         val startTime = 0L 
-        val duration = 80L 
+        val duration = 60L 
 
         for (p in safePoints) {
             val path = Path().apply { 
