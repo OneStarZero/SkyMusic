@@ -1306,36 +1306,37 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
         val isLand = screenW > screenH
         val dotSize = dp(38f)
         val half = dotSize / 2
-        val prefs = getSharedPreferences(FloatingWindowConstants.PREFS_NAME, MODE_PRIVATE)
+        
+        // 确保 prefs 和常量正确引用
+        val prefs = getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE)
         autoLayoutEnabled = prefs.getBoolean("auto_key_layout", true)
 
-        // 清理旧的视图
         calibrationViews.forEach { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationViews.clear()
         calibrationBtnContainer?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationBtnContainer = null
 
-        // 🌟 核心：自适应间距计算（参考光遇标准比例）
-        // 无论横竖屏，横向间距约占宽度的 18.5%
-                // 🌟 核心修复：强制转为 Int，防止 Float 和 Int 混用导致编译失败
-        val stepX = (screenW * 0.185f).toInt()
-        val stepY = (stepX * 0.85f).toInt()
+        // 🌟 核心：统一使用 Float 类型计算，避免 Int 和 Float 混用报错
+        val stepX: Float = screenW * 0.185f
+        val stepY: Float = stepX * 0.85f 
 
-        // 读取缓存
         loadKeyPositions(mode)
         
-        // 如果缓存为空（即第一个点 x < 0），则初始化一套默认阵列（类似图片里的位置）
         if (keyPositions.isEmpty() || keyPositions[0].first < 0) {
-            val baseX = screenW * 0.1f
-            val baseY = screenH * 0.35f
+            val baseX: Float = screenW * 0.1f
+            val baseY: Float = screenH * 0.35f
             keyPositions.clear()
             for (i in 0 until mode) {
                 var offsetX = 0f
                 var offsetY = 0f
                 if (mode == 15) {
-                if (i in 0..4) { offsetX = (i * stepX).toFloat(); offsetY = 0f }
-                    else if (i in 5..9) { offsetX = (i - 5) * stepX + stepX / 2f; offsetY = stepY }
-                    else if (i in 10..14) { offsetX = (i - 10) * stepX; offsetY = 2 * stepY }
+                    if (i in 0..4) { 
+                        offsetX = i * stepX; offsetY = 0f 
+                    } else if (i in 5..9) { 
+                        offsetX = (i - 5) * stepX + stepX / 2f; offsetY = stepY 
+                    } else if (i in 10..14) { 
+                        offsetX = (i - 10) * stepX; offsetY = 2 * stepY 
+                    }
                 } else {
                     val row = i / 3
                     val col = i % 3
@@ -1346,7 +1347,6 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
             }
         }
 
-        // 创建所有的校准点
         for (i in 0 until mode) {
             val dot = TextView(this).apply {
                 text = "${i + 1}"
@@ -1354,39 +1354,28 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
                 textSize = 15f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = Gravity.CENTER
-                background = uiBuilder.shapeDrawable(
-                    fillColor = Color.parseColor("#CC0F172A"),
-                    cornerRadiusDp = 0f,
-                    strokeWidthDp = 1.5f,
-                    strokeColor = c(themeAccent),
-                    isOval = true
-                )
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#CC0F172A"))
+                    setStroke(dp(1.5f), c(themeAccent))
+                }
             }
             
             val lp = WindowManager.LayoutParams(
                 dotSize, dotSize,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                x = keyPositions[i].first.toInt() - half
-                y = keyPositions[i].second.toInt() - half
-            }
+            )
+            lp.gravity = Gravity.TOP or Gravity.START
+            lp.x = keyPositions[i].first.toInt() - half
+            lp.y = keyPositions[i].second.toInt() - half
 
             dot.setOnTouchListener(object : View.OnTouchListener {
-                private var ix = 0
-                private var iy = 0
-                private var tx = 0f
-                private var ty = 0f
-                
+                var ix = 0; var iy = 0; var tx = 0f; var ty = 0f
                 override fun onTouch(v: View?, e: MotionEvent): Boolean {
                     when (e.action) {
                         MotionEvent.ACTION_DOWN -> {
-                            ix = lp.x
-                            iy = lp.y
-                            tx = e.rawX
-                            ty = e.rawY
-                            return true
+                            ix = lp.x; iy = lp.y; tx = e.rawX; ty = e.rawY; return true
                         }
                         MotionEvent.ACTION_MOVE -> {
                             lp.x = ix + (e.rawX - tx).toInt()
@@ -1397,19 +1386,18 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
                             val cy = (lp.y + half).toFloat()
                             keyPositions[i] = Pair(cx, cy)
                             
-                            // 🌟 核心逻辑：只有拖 1 号键且开启了自动排版时才联动计算
                             if (i == 0 && autoLayoutEnabled) {
                                 for (j in 1 until mode) {
-                                    val row = if (mode == 15) j / 5 else j / 3
-                                    val col = if (mode == 15) j % 5 else j % 3
                                     var offsetX = 0f
                                     var offsetY = 0f
                                     
                                     if (mode == 15) {
-                                        if (j in 1..4) { offsetX = col * stepX; offsetY = 0f }
-                                        else if (j in 5..9) { offsetX = col * stepX + stepX / 2f; offsetY = stepY }
-                                        else if (j in 10..14) { offsetX = col * stepX; offsetY = 2 * stepY }
+                                        if (j in 1..4) { offsetX = j * stepX; offsetY = 0f }
+                                        else if (j in 5..9) { offsetX = (j - 5) * stepX + stepX / 2f; offsetY = stepY }
+                                        else if (j in 10..14) { offsetX = (j - 10) * stepX; offsetY = 2 * stepY }
                                     } else {
+                                        val row = j / 3
+                                        val col = j % 3
                                         offsetX = col * stepX
                                         offsetY = row * stepY
                                     }
@@ -1434,7 +1422,6 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
             calibrationViews.add(dot)
         }
 
-        // 底部控制面板
         calibrationBtnContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1442,17 +1429,17 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
         }
 
         val btnSave = Button(this).apply {
-            text = "✔ 保存 ${mode}键"
+            text = "✔ 保存"
             setTextColor(Color.WHITE)
             textSize = 12f
-            setPadding(dp(18f), dp(8f), dp(18f), dp(8f))
-            background = uiBuilder.shapeDrawable(c("#22C55E"), cornerRadiusDp = 6f)
+            setPadding(dp(15f), dp(8f), dp(15f), dp(8f))
+            background = GradientDrawable().apply { setColor(c("#34D399")); cornerRadius = dp(8f).toFloat() }
             setOnClickListener {
                 saveKeyPositions(mode)
                 keyMode = mode
                 prefs.edit().putInt("key_mode", mode).apply()
                 exitCalibration()
-                Toast.makeText(this@FloatingWindowService, "已保存 ${mode}键", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@FloatingWindowService, "已保存", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -1460,48 +1447,48 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
             text = "✖ 取消"
             setTextColor(Color.WHITE)
             textSize = 12f
-            setPadding(dp(18f), dp(8f), dp(18f), dp(8f))
-            background = uiBuilder.shapeDrawable(c("#EF4444"), cornerRadiusDp = 6f)
-            setOnClickListener {
+            setPadding(dp(15f), dp(8f), dp(15f), dp(8f))
+            background = GradientDrawable().apply { setColor(c("#F87171")); cornerRadius = dp(8f).toFloat() }
+            setOnClickListener { 
                 loadKeyPositions()
-                exitCalibration()
+                exitCalibration() 
             }
         }
 
-        // 🌟 自动排版开关按钮
         calibrationToggleBtn = Button(this).apply {
             text = if (autoLayoutEnabled) "自动对齐: 开" else "自动对齐: 关"
             setTextColor(Color.WHITE)
             textSize = 12f
-            setPadding(dp(18f), dp(8f), dp(18f), dp(8f))
-            background = uiBuilder.shapeDrawable(
-                fillColor = if (autoLayoutEnabled) c("#38BDF8") else Color.parseColor("#64748B"),
-                cornerRadiusDp = 6f
-            )
+            setPadding(dp(15f), dp(8f), dp(15f), dp(8f))
+            background = GradientDrawable().apply { 
+                setColor(if (autoLayoutEnabled) c("#38BDF8") else Color.parseColor("#64748B")) 
+                cornerRadius = dp(8f).toFloat() 
+            }
             setOnClickListener {
                 autoLayoutEnabled = !autoLayoutEnabled
                 prefs.edit().putBoolean("auto_key_layout", autoLayoutEnabled).apply()
                 text = if (autoLayoutEnabled) "自动对齐: 开" else "自动对齐: 关"
-                background = uiBuilder.shapeDrawable(
-                    fillColor = if (autoLayoutEnabled) c("#38BDF8") else Color.parseColor("#64748B"),
-                    cornerRadiusDp = 6f
-                )
+                background = GradientDrawable().apply { 
+                    setColor(if (autoLayoutEnabled) c("#38BDF8") else Color.parseColor("#64748B")) 
+                    cornerRadius = dp(8f).toFloat() 
+                }
             }
         }
 
         calibrationBtnContainer?.addView(btnSave)
-        calibrationBtnContainer?.addView(Space(this).apply { layoutParams = LinearLayout.LayoutParams(dp(12f), 1) })
+        // 直接使用 MarginLayoutParams 代替 Space，以防依赖问题
+        val spacer1 = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(10f), 1) }
+        val spacer2 = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(10f), 1) }
+        calibrationBtnContainer?.addView(spacer1)
         calibrationBtnContainer?.addView(btnCancel)
-        calibrationBtnContainer?.addView(Space(this).apply { layoutParams = LinearLayout.LayoutParams(dp(12f), 1) })
+        calibrationBtnContainer?.addView(spacer2)
         calibrationBtnContainer?.addView(calibrationToggleBtn)
 
         val bp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
+        ).apply { 
             gravity = Gravity.BOTTOM or Gravity.START
             x = dp(20f)
             y = dp(30f)
