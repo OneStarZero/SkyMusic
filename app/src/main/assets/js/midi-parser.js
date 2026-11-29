@@ -360,7 +360,11 @@ export function initMidi() {
 
     /** 统一播放入口 */
     function startPreview(source) {
-        if (previewBusy) return;
+        // ★ 连点保护：给出明确反馈，而不是静默忽略
+        if (previewBusy) {
+            showToast('正在启动播放，请稍候…', 'info');
+            return;
+        }
         previewBusy = true;
 
         try {
@@ -757,7 +761,7 @@ export function initMidi() {
 
                 pendingTxtContent = JSON.stringify(skyStudioData);
 
-                // 记录本次转换上下文，供「生成谱面图片」和「试听谱面」使用
+                // ★ 记录本次转换上下文；keyCount 显式写入，供「生成谱面图片」读取（当前模型均 15 键）
                 lastConvertContext = {
                     sheet: skyStudioData[0],
                     songName: finalSongName,
@@ -767,6 +771,7 @@ export function initMidi() {
                     transcriber: finalTranscriber,
                     bpm: studioSpeed,
                     toleranceMs: mergeWindowMs > 0 ? mergeWindowMs : 25,
+                    keyCount: 15,
                     allNotes: allNotes
                 };
 
@@ -806,7 +811,7 @@ export function initMidi() {
                 appActions.style.display = isApp ? 'flex' : 'none';
                 browserActions.style.display = isApp ? 'none' : 'block';
 
-                // 生成谱面图片：App 内与浏览器内都可用
+                // ★ 生成谱面图片：keyCount 从上下文取（默认 15），不再硬编码
                 const openImage = () => {
                     if (!lastConvertContext) {
                         showToast('请先完成一次转谱', 'error');
@@ -818,7 +823,7 @@ export function initMidi() {
                         model: lastConvertContext.model,
                         transcriber: lastConvertContext.transcriber,
                         bpm: lastConvertContext.bpm,
-                        keyCount: 15,
+                        keyCount: lastConvertContext.keyCount || 15,
                         toleranceMs: lastConvertContext.toleranceMs
                     });
                 };

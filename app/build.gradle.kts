@@ -11,8 +11,8 @@ android {
         applicationId = "com.skymusic"
         minSdk = 24
         targetSdk = 34
-        versionCode = 11
-        versionName = "0.1.1"
+        versionCode = 20
+        versionName = "0.2.0"
 
         resourceConfigurations += listOf("zh", "en")
     }

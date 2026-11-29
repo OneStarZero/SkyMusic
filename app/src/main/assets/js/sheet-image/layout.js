@@ -1,29 +1,7 @@
-/**
- * SkyMusic · 谱面图片布局计算
- */
-
 import { formatMs, formatDuration, todayStamp } from './style.js';
 
-export function gridColsFor(rows) {
-  return rows === 9 ? 3 : 5;
-}
-
-export function gridRowsFor() {
-  return 3;
-}
-
-export function keyToRow(key, rows) {
-  if (typeof key === 'number' && Number.isFinite(key)) {
-    const idx = Math.round(key);
-    return idx >= 0 && idx < rows ? idx : -1;
-  }
-  if (key === null || key === undefined) return -1;
-  const m = /^1Key(-?\d+)$/.exec(String(key).trim());
-  if (!m) return -1;
-  const idx = parseInt(m[1], 10);
-  if (!Number.isFinite(idx) || idx < 0 || idx >= rows) return -1;
-  return idx;
-}
+export function gridColsFor(rows) { return rows === 9 ? 3 : 5; }
+export function gridRowsFor() { return 3; }
 
 export function collectNotes(data, rows) {
   if (Array.isArray(data)) data = data[0] || {};
@@ -32,10 +10,11 @@ export function collectNotes(data, rows) {
   for (let i = 0; i < src.length; i++) {
     const n = src[i];
     if (!n) continue;
-    const row = keyToRow(n.key, rows);
-    if (row < 0) continue;
-    const t = Number(n.time);
-    out.push({ t: Number.isFinite(t) ? t : 0, r: row });
+    const m = /^1Key(-?\d+)$/.exec(String(n.key).trim());
+    if (m) {
+      const idx = parseInt(m[1], 10);
+      if (idx >= 0 && idx < rows) out.push({ t: Number(n.time) || 0, r: idx });
+    }
   }
   return out;
 }
@@ -43,157 +22,76 @@ export function collectNotes(data, rows) {
 export function buildLayout(notes, rows, toleranceMs) {
   const tol = Number.isFinite(toleranceMs) && toleranceMs >= 0 ? toleranceMs : 25;
   const sorted = notes.slice().sort((a, b) => (a.t - b.t) || (a.r - b.r));
-
   const columns = [];
   let cur = null;
-
   for (let i = 0; i < sorted.length; i++) {
     const n = sorted[i];
-    if (cur && n.t - cur.t <= tol) {
-      if (cur.rows.indexOf(n.r) < 0) cur.rows.push(n.r);
-    } else {
-      cur = { t: n.t, rows: [n.r] };
-      columns.push(cur);
-    }
+    if (cur && n.t - cur.t <= tol) { if (cur.rows.indexOf(n.r) < 0) cur.rows.push(n.r); }
+    else { cur = { t: n.t, rows: [n.r] }; columns.push(cur); }
   }
-
-  for (let i = 0; i < columns.length; i++) {
-    columns[i].rows.sort((a, b) => a - b);
-  }
-
-  return { rows: rows, columns: columns };
+  for (let i = 0; i < columns.length; i++) columns[i].rows.sort((a, b) => a - b);
+  return { rows, columns };
 }
 
 export function buildPages(layout, st, rowsPerPage, cols) {
   const c = layout.columns;
-  const rpp = rowsPerPage || st.rowsPerPage || 6;
+  const rpp = rowsPerPage || st.rowsPerPage || 12;
   const cc = cols || st.cols || 5;
   const perPage = Math.max(1, Math.round(cc) * Math.round(rpp));
   const pages = [];
-
-  for (let start = 0; start < c.length; start += perPage) {
-    pages.push({ columns: c.slice(start, start + perPage) });
-  }
-
+  for (let start = 0; start < c.length; start += perPage) pages.push({ columns: c.slice(start, start + perPage) });
   if (pages.length === 0) pages.push({ columns: [] });
   return pages;
 }
 
-/**
- * 计算一页画布尺寸（CSS 像素）
- * 布局顺序：标题 → 页码 → 信息面板 → 网格 → 底部水印
- */
 export function measurePage(rows, st, infoItemCount, rowsPerPage, cols) {
-  const rpp = rowsPerPage || st.rowsPerPage || 6;
+  const rpp = rowsPerPage || st.rowsPerPage || 12;
   const cc = cols || st.cols || 5;
-
-  const gCols = gridColsFor(rows);
-  const gRows = gridRowsFor(rows);
+  const gCols = gridColsFor(rows), gRows = gridRowsFor();
+  
   const gridW = gCols * st.cell + (gCols - 1) * st.cellGap;
   const gridH = gRows * st.cell + (gRows - 1) * st.cellGap;
   const timeH = st.timeSize * 2.2;
-
-  const titleH = st.titleSize * 1.4;
-  const metaH = st.metaSize * 1.6;
-  const headerH = titleH + metaH + 20;
-
+  
+  // 头部固定高度
+  const headerH = st.titleSize * 1.4 + 10 + st.metaSize * 1.8 + 16; 
   let infoH = 0;
   if (st.showInfoPanel && infoItemCount > 0) {
-    const infoRows = Math.ceil(infoItemCount / 2);
-    const infoRowH = st.infoSize * 2.0;
-    infoH = infoRows * infoRowH + 28;
+    infoH = Math.ceil(infoItemCount / 2) * (st.infoSize * 2.2) + 20; 
   }
-
-  const footerH = st.watermarkSize * 2.6;
-
+  
+  // 底部固定高度
+  const footerH = st.watermarkSize * 4.5; 
+  
   const bodyW = cc * gridW + (cc - 1) * st.gridGapX;
   const bodyH = rpp * (gridH + timeH) + (rpp - 1) * st.gridGapY;
-
-  return {
-    headerH: headerH,
-    infoH: infoH,
-    footerH: footerH,
-    bodyW: bodyW,
-    bodyH: bodyH,
-    gridW: gridW,
-    gridH: gridH,
-    timeH: timeH,
-    gCols: gCols,
-    gRows: gRows,
-    width: st.pad * 2 + bodyW,
-    height: st.pad * 2 + headerH + infoH + bodyH + footerH
+  
+  return { 
+    headerH, infoH, footerH, bodyW, bodyH, gridW, gridH, timeH, gCols, gRows, 
+    width: Math.max(100, st.pad * 2 + bodyW), 
+    height: Math.max(100, st.pad * 2 + headerH + infoH + bodyH + footerH) 
   };
 }
 
 export function computeInfo(layout, rows, tol) {
-  const cols = layout.columns;
-  let noteCount = 0;
-  let chordCount = 0;
-  let maxChord = 0;
+  const cols = layout.columns; let noteCount = 0, chordCount = 0, maxChord = 0;
   const keyUsage = new Array(rows).fill(0);
-
-  for (let i = 0; i < cols.length; i++) {
-    const c = cols[i];
-    noteCount += c.rows.length;
-    if (c.rows.length > 1) chordCount += 1;
-    if (c.rows.length > maxChord) maxChord = c.rows.length;
-    for (let k = 0; k < c.rows.length; k++) {
-      const r = c.rows[k];
-      if (r >= 0 && r < rows) keyUsage[r] += 1;
-    }
-  }
-
-  const firstMs = cols.length ? cols[0].t : 0;
-  const lastMs = cols.length ? cols[cols.length - 1].t : 0;
-  const durationMs = Math.max(0, lastMs - firstMs);
+  for (const c of cols) { noteCount += c.rows.length; if (c.rows.length > 1) chordCount++; if (c.rows.length > maxChord) maxChord = c.rows.length; for (const r of c.rows) if (r >= 0 && r < rows) keyUsage[r]++; }
+  const firstMs = cols.length ? cols[0].t : 0; const lastMs = cols.length ? cols[cols.length - 1].t : 0; const durationMs = Math.max(0, lastMs - firstMs);
   const density = durationMs > 0 ? (cols.length / (durationMs / 1000)) : 0;
-
-  let topKey = -1;
-  let topCount = 0;
-  for (let r = 0; r < rows; r++) {
-    if (keyUsage[r] > topCount) { topCount = keyUsage[r]; topKey = r; }
-  }
-
-  return {
-    noteCount: noteCount,
-    columnCount: cols.length,
-    durationMs: durationMs,
-    firstMs: firstMs,
-    lastMs: lastMs,
-    chordCount: chordCount,
-    maxChord: maxChord,
-    keyUsage: keyUsage,
-    density: density,
-    topKey: topKey,
-    topCount: topCount,
-    tol: tol
-  };
+  let topKey = -1, topCount = 0;
+  for (let r = 0; r < rows; r++) if (keyUsage[r] > topCount) { topCount = keyUsage[r]; topKey = r; }
+  return { noteCount, columnCount: cols.length, durationMs, firstMs, lastMs, chordCount, maxChord, keyUsage, density, topKey, topCount, tol };
 }
 
 export function buildInfoItems(info, rows, bpm, model, author, transcriber) {
-  const items = [];
-
-  items.push({ label: '键位', value: rows + ' 键' });
-  items.push({ label: 'BPM', value: bpm ? String(Math.round(bpm)) : '—' });
-  items.push({ label: '音符总数', value: String(info.noteCount) });
-  items.push({ label: '时间点', value: String(info.columnCount) });
-  items.push({ label: '和弦数', value: String(info.chordCount) });
-  items.push({ label: '最大和弦', value: info.maxChord + ' 音' });
-  items.push({ label: '时长', value: formatDuration(info.durationMs) });
-  items.push({ label: '起始', value: formatMs(info.firstMs) });
-  items.push({ label: '结束', value: formatMs(info.lastMs) });
-  items.push({ label: '密度', value: info.density.toFixed(2) + ' 列/秒' });
-  items.push({ label: '合并窗口', value: info.tol + ' ms' });
-  items.push({ label: '模型', value: model || '—' });
-  items.push({ label: '作者', value: author || '—' });
-  items.push({ label: '制谱', value: transcriber || '—' });
-  items.push({ label: '生成日期', value: todayStamp() });
-
-  if (info.topKey >= 0) {
-    items.push({ label: '最常用键', value: '1Key' + info.topKey + '（' + info.topCount + ' 次）' });
-  } else {
-    items.push({ label: '最常用键', value: '—' });
-  }
-
-  return items;
+  return [
+    { label: '键位', value: rows + ' 键' }, { label: 'BPM', value: bpm ? String(Math.round(bpm)) : '—' },
+    { label: '音符总数', value: String(info.noteCount) }, { label: '时间点', value: String(info.columnCount) },
+    { label: '和弦数', value: String(info.chordCount) }, { label: '最大和弦', value: info.maxChord + ' 音' },
+    { label: '时长', value: formatDuration(info.durationMs) }, { label: '起始', value: formatMs(info.firstMs) },
+    { label: '结束', value: formatMs(info.lastMs) }, { label: '密度', value: info.density.toFixed(2) + ' 列/秒' },
+    { label: '作者', value: author || '—' }, { label: '制谱', value: transcriber || '—' },
+    { label: '模型', value: model || '—' }, { label: '生成日期', value: todayStamp() }
+  ];
 }

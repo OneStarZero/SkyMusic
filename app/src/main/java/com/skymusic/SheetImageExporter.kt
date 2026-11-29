@@ -30,11 +30,12 @@ object SheetImageExporter {
     private const val LONG_SUFFIX = "-Full"
     private const val TRIM_PADDING = 40
     private const val MAX_PAGE_PIXELS = 12_000_000f
-    private const val MAX_LONG_PIXELS = 40_000_000.0
+    // ★ 已统一为 2000 万，与前端 style.js 的 MAX_LONG_PIXELS 对齐（记忆匣铁律，防 OOM）
+    private const val MAX_LONG_PIXELS = 20_000_000.0
 
     // ============================ 入口 ============================
 
-        fun export(
+    fun export(
         baseDir: File,
         payloadJson: String,
         onProgress: ((String, Int) -> Unit)? = null
@@ -58,8 +59,6 @@ object SheetImageExporter {
             if (pagesArr == null || pagesArr.length() == 0) {
                 return fail("没有选中任何页面")
             }
-            // ... 后面不变
-
 
             val safeName = sanitize(songName)
             val rootDir = File(baseDir, safeName)
@@ -69,14 +68,15 @@ object SheetImageExporter {
             if (pageDir != null && !pageDir.exists() && !pageDir.mkdirs()) return fail("无法创建分页目录")
 
             val files = ArrayList<String>()
-            val pageCount = if (totalPages > 0) totalPages else pagesArr.length()
             val total = pagesArr.length()
+            val pageCount = if (totalPages > 0) totalPages else total
 
             val parsedPages = ArrayList<PageData>(total)
             for (i in 0 until total) {
                 val pageObj = pagesArr.optJSONObject(i) ?: continue
                 parsedPages.add(parsePage(pageObj, rows))
             }
+            if (parsedPages.isEmpty()) return fail("页面数据为空")
 
             val size = measure(rows, st, infoItems.size)
             val scale = computeScale(size.width, size.height)
@@ -223,7 +223,6 @@ object SheetImageExporter {
 
         var lastContentY = -1
 
-        // 从底部向上扫描
         var y = h - 1
         while (y >= 0) {
             if (rowHasContent(bitmap, y, w, bgR, bgG, bgB, threshold)) {
@@ -801,7 +800,6 @@ object SheetImageExporter {
         val s = input.trim()
         if (s.isEmpty()) return fallback
 
-        // hsl(h, s%, l%)
         if (s.startsWith("hsl", ignoreCase = true)) {
             val m = Regex("""hsl\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%\s*\)""").find(s)
             if (m != null) {
@@ -813,7 +811,6 @@ object SheetImageExporter {
             return fallback
         }
 
-        // rgb(r, g, b) / rgba(r, g, b, a)
         if (s.startsWith("rgb", ignoreCase = true)) {
             val m = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)""").find(s)
             if (m != null) {
@@ -825,7 +822,6 @@ object SheetImageExporter {
             return fallback
         }
 
-        // #RRGGBB / #AARRGGBB / #RGB
         return try {
             when {
                 s.startsWith("#") && s.length == 7 -> {
