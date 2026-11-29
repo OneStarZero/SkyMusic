@@ -1317,9 +1317,9 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
 
         // 🌟 核心：自适应间距计算（参考光遇标准比例）
         // 无论横竖屏，横向间距约占宽度的 18.5%
-        val stepX = screenW * 0.185f
-        // 纵向间距略小，约为横向的 0.85 倍
-        val stepY = stepX * 0.85f 
+                // 🌟 核心修复：强制转为 Int，防止 Float 和 Int 混用导致编译失败
+        val stepX = (screenW * 0.185f).toInt()
+        val stepY = (stepX * 0.85f).toInt()
 
         // 读取缓存
         loadKeyPositions(mode)
@@ -1333,7 +1333,7 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
                 var offsetX = 0f
                 var offsetY = 0f
                 if (mode == 15) {
-                    if (i in 0..4) { offsetX = i * stepX; offsetY = 0f }
+                if (i in 0..4) { offsetX = (i * stepX).toFloat(); offsetY = 0f }
                     else if (i in 5..9) { offsetX = (i - 5) * stepX + stepX / 2f; offsetY = stepY }
                     else if (i in 10..14) { offsetX = (i - 10) * stepX; offsetY = 2 * stepY }
                 } else {
