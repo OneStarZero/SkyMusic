@@ -3,22 +3,29 @@ export const OVERLAY_CSS = `
   ::-webkit-scrollbar { display: none; }
   
   .smsi-head { display:flex; align-items:center; gap:10px; padding:16px 20px; background:rgba(11,17,32,0.95); backdrop-filter:blur(10px); border-bottom:1px solid rgba(255,255,255,0.06); z-index:10; }
-  .smsi-close { width:32px; height:32px; display:flex; align-items:center; justify-content:center; font-size:20px; color:#94A3B8; cursor:pointer; border-radius:8px; transition:background 0.2s; }
+  .smsi-close { width:32px; height:32px; flex-shrink: 0; display:flex; align-items:center; justify-content:center; font-size:20px; color:#94A3B8; cursor:pointer; border-radius:8px; transition:background 0.2s; }
   .smsi-close:active { background:rgba(255,255,255,0.1); }
-  .smsi-title { font-size:15px; font-weight:700; flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#E2E8F0; }
   
-  .smsi-tool-btn { padding:6px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.05); color:#E2E8F0; font-size:13px; font-weight:600; cursor:pointer; }
+  /* 🌟 修复走马灯：包裹层截断溢出，内层文字计算位移 */
+  .smsi-title-wrapper { flex:1; overflow:hidden; display:flex; align-items:center; }
+  .smsi-title { font-size:15px; font-weight:700; white-space:nowrap; color:#E2E8F0; }
+  .smsi-title.marquee { animation: smsi-marquee 6s linear infinite alternate; }
+  @keyframes smsi-marquee { 0% { transform: translateX(0); } 100% { transform: translateX(var(--scroll-amount, 0px)); } }
+  
+  .smsi-tool-btn { padding:6px 12px; flex-shrink: 0; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.05); color:#E2E8F0; font-size:13px; font-weight:600; cursor:pointer; }
   
   .smsi-preview { flex:1; display:flex; flex-direction:column; overflow:hidden; padding:10px; position:relative; }
   .smsi-page-zoom-wrap { transition: transform 0.1s ease-out; transform-origin: center center; display: flex; justify-content: center; align-items: flex-start; width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; }
   .smsi-pages { display:flex; flex-direction:column; align-items:center; width:100%; position:relative; padding: 10px 0; }
   .smsi-page { position:relative; border-radius:12px; overflow:hidden; background:#000; box-shadow:0 10px 30px rgba(0,0,0,0.5); transition:opacity 0.3s; width: 100%; display: flex; justify-content: center; }
   .smsi-page.smsi-unselected { opacity:.3; }
-  /* 🌟 核心修复：高度 auto + 避免拉伸 */
   .smsi-canvas { display:block; width:100%; height:auto; object-fit: contain; }
   
-  .smsi-pick { position:absolute; top:16px; right:16px; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; background:rgba(0,0,0,.5); border:2px solid rgba(255,255,255,.3); color:transparent; font-size:18px; font-weight:700; transition:all 0.2s; z-index:5; backdrop-filter:blur(4px); }
-  .smsi-page:not(.smsi-unselected) .smsi-pick { background:#E8C88A; border-color:#E8C88A; color:#1A1614; }
+  .smsi-scroll-hint { position:absolute; bottom:20px; right:20px; background:rgba(0,0,0,0.5); color:#7DD3FC; padding:6px 12px; border-radius:20px; font-size:12px; font-weight:600; z-index:30; pointer-events:none; backdrop-filter:blur(4px); border:1px solid rgba(125,211,252,0.3); animation: pulseHint 2s infinite; }
+  @keyframes pulseHint { 0%, 100% { transform: translateY(0); opacity: 0.8; } 50% { transform: translateY(-4px); opacity: 1; } }
+
+  .smsi-pick { position:absolute; top:20px; right:20px; width:36px; height:36px; border-radius:50%; display:flex; justify-content:center; align-items:center; cursor:pointer; background:rgba(0,0,0,0.5); border:2px solid rgba(255,255,255,0.3); color:transparent; font-size:18px; font-weight:700; transition:all 0.2s; z-index:30; backdrop-filter:blur(4px); }
+  .smsi-pick.active { background:#E8C88A; border-color:#E8C88A; color:#1A1614; }
   
   .smsi-page-btn { position:absolute; top:50%; transform:translateY(-50%); width:44px; height:44px; background:rgba(255,255,255,0.08); border-radius:50%; display:flex; justify-content:center; align-items:center; font-size:28px; color:#fff; z-index:20; cursor:pointer; backdrop-filter:blur(4px); transition:all 0.2s; }
   .smsi-page-btn:active { background:rgba(255,255,255,0.2); transform:translateY(-50%) scale(0.9); }
@@ -26,12 +33,12 @@ export const OVERLAY_CSS = `
   .smsi-page-btn.next { right:12px; }
   .smsi-page-btn.smsi-disabled { opacity:0.2; pointer-events:none; }
 
-  .smsi-zoom-badge { position:absolute; top:20px; left:20px; background:rgba(30,41,59,50); color:#7DD3FC; padding:4px 10px; border-radius:8px; font-size:12px; font-weight:700; z-index:30; pointer-events:none; backdrop-filter:blur(4px); }
+  .smsi-zoom-badge { position:absolute; top:20px; left:20px; background:rgba(30,41,59,0.8); color:#7DD3FC; padding:4px 10px; border-radius:8px; font-size:12px; font-weight:700; z-index:30; pointer-events:none; backdrop-filter:blur(4px); }
   
-  .smsi-unselected-tip { position:absolute; top:20px; right:20px; background:rgba(248,113,113,0.15); color:#F87171; border:1px solid rgba(248,113,113,0.3); padding:4px 12px; border-radius:8px; font-size:12px; font-weight:600; z-index:30; pointer-events:none; backdrop-filter:blur(4px); display:none; }
+  .smsi-unselected-tip { position:absolute; top:20px; left:50%; transform:translateX(-50%); background:rgba(248,113,113,0.15); color:#F87171; border:1px solid rgba(248,113,113,0.3); padding:4px 12px; border-radius:8px; font-size:12px; font-weight:600; z-index:30; pointer-events:none; backdrop-filter:blur(4px); display:none; }
   .smsi-unselected-tip.smsi-show { display:block; }
 
-  .smsi-float-page { position:absolute; bottom:20px; left:20px; background:rgba(30,41,59,50); border:1px solid rgba(255,255,255,0.1); color:#E2E8F0; padding:6px 16px; border-radius:20px; font-size:13px; font-weight:700; z-index:30; cursor:pointer; backdrop-filter:blur(4px); transition:all 0.2s; }
+  .smsi-float-page { position:absolute; bottom:20px; left:20px; background:rgba(30,41,59,0.8); border:1px solid rgba(255,255,255,0.1); color:#E2E8F0; padding:6px 16px; border-radius:20px; font-size:13px; font-weight:700; z-index:30; cursor:pointer; backdrop-filter:blur(4px); transition:all 0.2s; }
   .smsi-float-page:active { transform:scale(0.95); }
 
   .smsi-bottom-panel { background:rgba(15,23,42,0.95); backdrop-filter:blur(20px); border-top:1px solid rgba(255,255,255,0.08); display:flex; flex-direction:column; flex:0 0 auto; z-index:10; }
@@ -71,17 +78,29 @@ export const OVERLAY_CSS = `
   .smsi-corner-item.smsi-selected { background:rgba(232,200,138,0.1); color:#E8C88A; border-color:rgba(232,200,138,0.3); }
   .smsi-corner-preview { width:36px; height:36px; background:rgba(232,200,138,0.2); border:1.5px solid rgba(232,200,138,0.4); display:flex; align-items:center; justify-content:center; }
 
-  .smsi-progress-overlay { position:absolute; inset:0; background:rgba(11,17,32,50); z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; backdrop-filter:blur(8px); opacity:0; pointer-events:none; transition:opacity 0.3s; }
+  .smsi-progress-overlay { position:absolute; inset:0; background:rgba(11,17,32,0.85); z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; backdrop-filter:blur(8px); opacity:0; pointer-events:none; transition:opacity 0.3s; }
   .smsi-progress-overlay.smsi-show { opacity:1; pointer-events:auto; }
   .smsi-progress-bar { width:60%; max-width:300px; height:8px; background:rgba(255,255,255,0.1); border-radius:4px; overflow:hidden; margin-top:20px; }
   .smsi-progress-fill { height:100%; background:#E8C88A; width:0%; transition:width 0.2s; }
   .smsi-progress-text { color:#E8C88A; font-size:14px; font-weight:600; margin-top:12px; }
+
+  .smsi-jump-modal { position:absolute; inset:0; background:rgba(0,0,0,0.7); z-index:50; display:none; justify-content:center; align-items:center; }
+  .smsi-jump-modal.smsi-show { display:flex; }
+  .smsi-jump-box { background:#1E293B; padding:20px; border-radius:16px; width:80%; max-width:300px; text-align:center; border:1px solid rgba(255,255,255,0.1); }
+  .smsi-jump-box p { margin:0 0 12px 0; color:#E2E8F0; font-size:14px; }
+  .smsi-jump-input { width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.2); color:#FFF; text-align:center; font-size:16px; outline:none; margin-bottom:16px; }
+  .smsi-jump-actions { display:flex; gap:10px; }
+  .smsi-jump-actions button { flex:1; padding:10px; border:none; border-radius:8px; font-weight:700; cursor:pointer; }
+  .smsi-jump-btn-cancel { background:rgba(255,255,255,0.1); color:#FFF; }
+  .smsi-jump-btn-ok { background:#E8C88A; color:#0B1120; }
 `;
 
 export const OVERLAY_HTML = `
   <div class="smsi-head">
     <div class="smsi-close" data-act="close">✕</div>
-    <div class="smsi-title"></div>
+    <div class="smsi-title-wrapper">
+      <div class="smsi-title" id="smsi-title-text"></div>
+    </div>
     <div class="smsi-tools">
       <button class="smsi-tool-btn" data-act="theme" type="button">主题</button>
     </div>
@@ -90,6 +109,7 @@ export const OVERLAY_HTML = `
   <div class="smsi-preview" id="smsi-preview-area">
     <div class="smsi-zoom-badge" id="smsi-zoom-badge">50%</div>
     <div class="smsi-unselected-tip" id="smsi-unselected-tip">⚠️ 存在未选中页</div>
+    <div class="smsi-pick active" data-act="pick">✓</div>
     
     <div class="smsi-page-btn prev" data-act="prev">‹</div>
     <div class="smsi-page-btn next" data-act="next">›</div>
@@ -98,12 +118,12 @@ export const OVERLAY_HTML = `
       <div class="smsi-pages">
         <div class="smsi-page" id="smsi-single-page">
           <canvas class="smsi-canvas"></canvas>
-          <div class="smsi-pick">✓</div>
         </div>
       </div>
     </div>
     
     <div class="smsi-float-page" id="smsi-float-page">1 / 1</div>
+    <div class="smsi-scroll-hint" id="smsi-scroll-hint">↕ 上下滑动</div>
   </div>
   
   <div class="smsi-bottom-panel">
@@ -135,6 +155,17 @@ export const OVERLAY_HTML = `
     <div class="smsi-theme-head"><span>主题与样式</span><div class="smsi-theme-close" data-act="theme-close">✕</div></div>
     <div class="smsi-theme-section"><div class="smsi-theme-label">主题配色</div><div class="smsi-theme-list" data-role="theme-list"></div></div>
     <div class="smsi-theme-section"><div class="smsi-theme-label">按键样式</div><div class="smsi-corner-row" data-role="corner-list"></div></div>
+  </div>
+
+  <div class="smsi-jump-modal" id="smsi-jump-modal">
+    <div class="smsi-jump-box">
+      <p>跳转到页数 (1 - <span id="smsi-total-pages">1</span>)</p>
+      <input type="number" class="smsi-jump-input" id="smsi-jump-input" value="1">
+      <div class="smsi-jump-actions">
+        <button class="smsi-jump-btn-cancel" id="smsi-jump-cancel">取消</button>
+        <button class="smsi-jump-btn-ok" id="smsi-jump-ok">确定</button>
+      </div>
+    </div>
   </div>
 `;
 

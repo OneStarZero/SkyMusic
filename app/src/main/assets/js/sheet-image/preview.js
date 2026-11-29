@@ -3,15 +3,19 @@ import { buildLayout, buildPages, computeInfo, buildInfoItems, collectNotes } fr
 import { injectStyle, OVERLAY_HTML } from './preview-ui.js';
 import { renderPageToCanvas } from './preview-render.js';
 import { buildThemeLists, applyTheme, applyCorner, applyRandom } from './preview-theme.js';
+import { drawPageToCanvas } from './render.js';
+import { createZipWriter, canvasToBytes } from './zip.js';
 
 export const view = {
   raw: null, title: '未命名乐谱', author: '', model: '', transcriber: '',
   rows: 15, tol: 25, bpm: 0, style: STYLE_DEFAULTS, layout: null, pages: [], selected: [],
   info: null, infoItems: [], busy: false,
-  customCols: 5, customRows: 12, currentPageIndex: 0, zoomLevel: 0.8,
+  customCols: 5, customRows: 12, currentPageIndex: 0, zoomLevel: 0.5,
   root: null, canvas: null, zoomWrap: null, zoomBadge: null, floatPageEl: null, pickEl: null, btnSelectAll: null,
   progOverlay: null, progText: null, progFill: null, themePanel: null, themeList: null, cornerList: null,
+  unselectedTipEl: null, titleEl: null, scrollHintEl: null, jumpModal: null,
   _lastRows: -1, _lastTol: -1,
+  saveTimeoutId: null,
 };
 
 let isRendering = false;
@@ -25,29 +29,91 @@ function showProgress(text, percent) {
 }
 function hideProgress() { if (view.progOverlay) view.progOverlay.classList.remove('smsi-show'); }
 
-window.onSheetImageProgress = function(text, percent) { showProgress(text, percent); if (percent >= 100) setTimeout(hideProgress, 800); };
+window.onSheetImageProgress = function(text, percent) { 
+  showProgress(text, percent); 
+  if (percent >= 100) setTimeout(hideProgress, 800); 
+};
+
 window.onSheetImageSaved = function(resStr) {
+  if (view.saveTimeoutId) {
+    clearTimeout(view.saveTimeoutId);
+    view.saveTimeoutId = null;
+  }
   hideProgress();
+  
   try {
     const res = JSON.parse(resStr);
-    if (res.ok) { showToast('✅ 保存成功'); view.root.style.display = 'none'; }
-    else { showToast('保存失败: ' + res.error); }
-  } catch (e) { showToast('保存出错'); }
+    if (res.ok) { 
+      showToast('✅ 保存成功'); 
+    } else { 
+      showToast('保存失败: ' + res.error); 
+    }
+  } catch (e) { 
+    showToast('保存回调解析出错'); 
+  }
 };
 
 function resetZoom() {
-  view.zoomLevel = 0.8;
-  if (view.zoomWrap) view.zoomWrap.style.transform = `scale(0.8)`;
+  view.zoomLevel = 0.5;
+  if (view.zoomWrap) view.zoomWrap.style.transform = `scale(0.5)`;
   if (view.zoomBadge) view.zoomBadge.textContent = '50%';
+}
+
+function updateTitleMarquee() {
+  if (!view.titleEl) return;
+  view.titleEl.textContent = view.title;
+  view.titleEl.classList.remove('marquee');
+  view.titleEl.style.transform = 'translateX(0)';
+  
+  // 强制回流以应用新文字宽度
+  void view.titleEl.offsetWidth; 
+  
+  const containerWidth = view.titleEl.parentElement.clientWidth;
+  const textWidth = view.titleEl.scrollWidth;
+  
+  if (textWidth > containerWidth) {
+    // 滚动距离 = 容器宽度 - 文本宽度 - 20px 边距
+    const scrollAmount = containerWidth - textWidth - 20;
+    view.titleEl.style.setProperty('--scroll-amount', `${scrollAmount}px`);
+    view.titleEl.classList.add('marquee');
+  }
+}
+
+function checkScrollHint() {
+  if (!view.zoomWrap || !view.scrollHintEl) return;
+  if (view.zoomWrap.scrollHeight > view.zoomWrap.clientHeight + 20) {
+    view.scrollHintEl.style.display = 'block';
+  } else {
+    view.scrollHintEl.style.display = 'none';
+  }
 }
 
 function updateSelectUI() {
   const count = view.selected.filter(Boolean).length;
-  if (view.pickEl && view.pickEl.parentElement) {
-    view.pickEl.parentElement.classList.toggle('smsi-unselected', !view.selected[view.currentPageIndex]);
+  const currentPageEl = view.root.querySelector('.smsi-page');
+  
+  if (view.pickEl) {
+    view.pickEl.classList.toggle('active', view.selected[view.currentPageIndex]);
+    view.pickEl.textContent = view.selected[view.currentPageIndex] ? '✓' : '';
   }
+  
+  if (currentPageEl) {
+    currentPageEl.classList.toggle('smsi-unselected', !view.selected[view.currentPageIndex]);
+  }
+
   if (view.btnSelectAll) {
     view.btnSelectAll.textContent = count === view.pages.length ? '取消全选' : '全选';
+  }
+
+  const unselected = [];
+  view.selected.forEach((sel, idx) => { if (!sel) unselected.push(idx + 1); });
+  if (view.unselectedTipEl) {
+    if (unselected.length > 0) {
+      view.unselectedTipEl.textContent = `未选中页: ${unselected.join(', ')}`;
+      view.unselectedTipEl.classList.add('smsi-show');
+    } else {
+      view.unselectedTipEl.classList.remove('smsi-show');
+    }
   }
 }
 
@@ -66,6 +132,7 @@ function renderCurrentPage() {
 
     resetZoom();
     updateSelectUI();
+    setTimeout(checkScrollHint, 100);
     isRendering = false;
   });
 }
@@ -89,7 +156,90 @@ function rebuild() {
   return true;
 }
 
-// 🌟 核心新增：恢复双指缩放交互
+async function saveBrowserImage(isLong) {
+  const meta = { rows: view.rows, title: view.title, infoItems: view.infoItems, rowsPerPage: view.customRows, cols: view.customCols };
+  const fileNameBase = sanitizeFileName(view.title);
+  const exportStyle = JSON.parse(JSON.stringify(view.style));
+
+  try {
+    if (isLong) {
+      const canvases = [];
+      const total = view.pages.length;
+      for (let i = 0; i < total; i++) {
+        const c = document.createElement('canvas');
+        let globalStart = 0;
+        for(let j=0; j<i; j++) globalStart += view.pages[j].columns.length;
+        drawPageToCanvas(c, view.pages[i], i, globalStart, total, meta, exportStyle, 1.0);
+        canvases.push(c);
+        showProgress(`生成长图中... ${i+1}/${total}`, Math.round((i/total)*50));
+        await new Promise(r => setTimeout(r, 50));
+      }
+      
+      showProgress('拼接图片中...', 60);
+      const gapPx = Math.round(exportStyle.pad * 0.6);
+      let totalH = 0, maxW = 0;
+      canvases.forEach(c => { totalH += c.height; if (c.width > maxW) maxW = c.width; });
+      totalH += gapPx * (canvases.length - 1);
+      
+      const longCanvas = document.createElement('canvas');
+      longCanvas.width = maxW;
+      longCanvas.height = totalH;
+      const ctx = longCanvas.getContext('2d');
+      ctx.fillStyle = exportStyle.bg || '#0B1120';
+      ctx.fillRect(0, 0, maxW, totalH);
+      
+      let y = 0;
+      canvases.forEach(c => {
+        ctx.drawImage(c, (maxW - c.width)/2, y);
+        y += c.height + gapPx;
+      });
+      
+      longCanvas.toBlob(blob => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${fileNameBase}-Full.png`;
+        a.click();
+        hideProgress();
+        showToast('✅ 下载已触发');
+      }, 'image/png');
+      
+    } else {
+      const targets = [];
+      for (let i = 0; i < view.pages.length; i++) {
+        if (view.selected[i]) targets.push(i);
+      }
+      if (targets.length === 0) throw new Error('没有选中任何页面');
+
+      const zip = createZipWriter();
+      for (let k = 0; k < targets.length; k++) {
+        const i = targets[k];
+        showProgress(`打包图片... ${k+1}/${targets.length}`, Math.round((k/targets.length)*80));
+        
+        const c = document.createElement('canvas');
+        let globalStart = 0;
+        for(let j=0; j<i; j++) globalStart += view.pages[j].columns.length;
+        drawPageToCanvas(c, view.pages[i], i, globalStart, view.pages.length, meta, exportStyle, 1.0);
+        
+        const bytes = await canvasToBytes(c);
+        zip.addFile(i === 0 ? `${fileNameBase}.png` : `${fileNameBase}-${i+1}.png`, bytes);
+        await new Promise(r => setTimeout(r, 20));
+      }
+      
+      showProgress('正在打包...', 95);
+      const blob = zip.finish();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${fileNameBase}.zip`;
+      a.click();
+      hideProgress();
+      showToast('✅ 已打包下载');
+    }
+  } catch (err) {
+    hideProgress();
+    showToast('下载失败: ' + err.message);
+  }
+}
+
 function setupPinchZoom() {
   const el = document.getElementById('smsi-preview-area');
   if (!el) return;
@@ -105,13 +255,13 @@ function setupPinchZoom() {
 
   el.addEventListener('touchmove', (e) => {
     if (e.touches.length === 2 && startDist > 0) {
-      e.preventDefault(); // 阻止内部页面滚动
+      e.preventDefault();
       const dist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
       const newZoom = Math.max(0.2, Math.min(4.0, startZoom * (dist / startDist)));
       
       view.zoomLevel = newZoom;
       if (view.zoomWrap) {
-        view.zoomWrap.style.transition = 'none'; // 拖拽时去掉过渡效果防止卡顿
+        view.zoomWrap.style.transition = 'none';
         view.zoomWrap.style.transform = `scale(${newZoom})`;
       }
       if (view.zoomBadge) view.zoomBadge.textContent = Math.round(newZoom * 100) + '%';
@@ -122,13 +272,28 @@ function setupPinchZoom() {
     if (e.touches.length < 2) {
       startDist = 0;
       if (view.zoomWrap) view.zoomWrap.style.transition = 'transform 0.2s ease-out';
+      setTimeout(checkScrollHint, 100);
     }
   }, { passive: false });
 }
 
 function onOverlayClick(e) {
   const pick = e.target.closest('.smsi-pick');
-  if (pick) { view.selected[view.currentPageIndex] = !view.selected[view.currentPageIndex]; updateSelectUI(); return; }
+  if (pick) { 
+    view.selected[view.currentPageIndex] = !view.selected[view.currentPageIndex]; 
+    updateSelectUI(); 
+    return; 
+  }
+
+  const floatPage = e.target.closest('.smsi-float-page');
+  if (floatPage && view.jumpModal) {
+    view.jumpModal.classList.add('smsi-show');
+    document.getElementById('smsi-total-pages').textContent = view.pages.length;
+    const input = document.getElementById('smsi-jump-input');
+    input.value = view.currentPageIndex + 1;
+    input.focus();
+    return;
+  }
 
   const themeItem = e.target.closest('[data-role="theme-item"]');
   if (themeItem) { if(applyTheme(view, themeItem.dataset.key, showToast)) { rebuild(); renderCurrentPage(); } return; }
@@ -151,29 +316,44 @@ function onOverlayClick(e) {
     view.selected.fill(next); updateSelectUI();
   }
   else if (act === 'save' || act === 'save-long') {
-    if (window.AndroidBridge) {
+    const isLong = act === 'save-long';
+    
+    if (!window.AndroidBridge || !window.AndroidBridge.saveSheetImage) {
+      saveBrowserImage(isLong);
+      return;
+    }
+
+    showProgress(isLong ? '正在后台生成长图...' : '正在后台保存...', 0);
+    if (view.saveTimeoutId) clearTimeout(view.saveTimeoutId);
+    view.saveTimeoutId = setTimeout(() => {
+      hideProgress();
+      showToast('保存超时，请检查文件权限');
+      view.saveTimeoutId = null;
+    }, 30000);
+
+    setTimeout(() => {
       try {
         const pagesPayload = view.pages.map((p, i) => ({ index: i, columns: p.columns }));
-        const isLong = act === 'save-long';
+        const safeStyle = JSON.parse(JSON.stringify(view.style || {}));
+        const safeInfoItems = JSON.parse(JSON.stringify(view.infoItems || []));
         const payload = {
           songName: view.title || '未命名',
           rows: view.rows,
           totalPages: view.pages.length,
           cols: view.customCols,
           rowsPerPage: view.customRows,
-          style: JSON.parse(JSON.stringify(view.style)), 
-          infoItems: JSON.parse(JSON.stringify(view.infoItems)),
+          style: safeStyle,
+          infoItems: safeInfoItems,
           longOnly: isLong,
           pages: isLong ? pagesPayload : pagesPayload.filter((_, i) => view.selected[i])
         };
         window.AndroidBridge.saveSheetImage(JSON.stringify(payload));
-        showProgress(isLong ? '正在后台生成长图...' : '正在后台保存...', 0);
       } catch (err) {
-        showToast('调用原生保存失败: ' + err.message);
+        if (view.saveTimeoutId) clearTimeout(view.saveTimeoutId);
+        hideProgress();
+        showToast('调用保存出错: ' + err.message);
       }
-    } else {
-      showToast('请使用 App 保存');
-    }
+    }, 50);
   }
 }
 
@@ -205,9 +385,35 @@ export function openSheetImagePreview(sheet, opts) {
     view.themePanel = rootEl.querySelector('[data-role="theme-panel"]');
     view.themeList = rootEl.querySelector('[data-role="theme-list"]');
     view.cornerList = rootEl.querySelector('[data-role="corner-list"]');
+    view.unselectedTipEl = rootEl.querySelector('#smsi-unselected-tip');
+    view.titleEl = rootEl.querySelector('#smsi-title-text');
+    view.scrollHintEl = rootEl.querySelector('#smsi-scroll-hint');
+    view.jumpModal = rootEl.querySelector('#smsi-jump-modal');
+
+    const jumpInput = rootEl.querySelector('#smsi-jump-input');
+    const jumpCancel = rootEl.querySelector('#smsi-jump-cancel');
+    const jumpOk = rootEl.querySelector('#smsi-jump-ok');
+    
+    jumpCancel.addEventListener('click', () => view.jumpModal.classList.remove('smsi-show'));
+    jumpOk.addEventListener('click', () => {
+        const val = parseInt(jumpInput.value, 10);
+        if (val >= 1 && val <= view.pages.length) {
+            view.currentPageIndex = val - 1;
+            renderCurrentPage();
+            view.jumpModal.classList.remove('smsi-show');
+        } else {
+            showToast('输入无效，页码范围 1 - ' + view.pages.length);
+        }
+    });
+
+    view.zoomWrap.addEventListener('scroll', () => {
+        if (view.zoomWrap.scrollTop > 10) {
+            view.scrollHintEl.style.display = 'none';
+        }
+    });
 
     buildThemeLists(view);
-    setupPinchZoom(); // 🌟 绑定双指缩放
+    setupPinchZoom();
 
     const rowsSlider = rootEl.querySelector('[data-role="rows-slider"]');
     const colsSlider = rootEl.querySelector('[data-role="cols-slider"]');
@@ -223,7 +429,9 @@ export function openSheetImagePreview(sheet, opts) {
     });
   }
 
-  view.root.querySelector('.smsi-title').textContent = view.title;
+  // 🌟 初始化精确的标题跑马灯
+  updateTitleMarquee();
+
   view.root.querySelector('[data-role="rows-slider"]').value = view.customRows;
   view.root.querySelector('[data-role="cols-slider"]').value = view.customCols;
   view.root.querySelector('[data-role="rows-val"]').textContent = `${view.customRows} 行`;
