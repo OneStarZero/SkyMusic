@@ -1303,11 +1303,9 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
         val dm = resources.displayMetrics
         val screenW = dm.widthPixels
         val screenH = dm.heightPixels
-        val isLand = screenW > screenH
-        val dotSize = dp(38f)
+        val dotSize = (42 * resources.displayMetrics.density).toInt() // 不依赖 dp 函数
         val half = dotSize / 2
         
-        // 确保 prefs 和常量正确引用
         val prefs = getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE)
         autoLayoutEnabled = prefs.getBoolean("auto_key_layout", true)
 
@@ -1316,32 +1314,32 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
         calibrationBtnContainer?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationBtnContainer = null
 
-        // 🌟 核心：统一使用 Float 类型计算，避免 Int 和 Float 混用报错
-        val stepX: Float = screenW * 0.185f
+        // 全部强制为 Float
+        val stepX: Float = screenW.toFloat() * 0.185f
         val stepY: Float = stepX * 0.85f 
 
         loadKeyPositions(mode)
         
-        if (keyPositions.isEmpty() || keyPositions[0].first < 0) {
-            val baseX: Float = screenW * 0.1f
-            val baseY: Float = screenH * 0.35f
+        if (keyPositions.isEmpty() || keyPositions[0].first < 0f) {
+            val baseX: Float = screenW.toFloat() * 0.1f
+            val baseY: Float = screenH.toFloat() * 0.35f
             keyPositions.clear()
             for (i in 0 until mode) {
                 var offsetX = 0f
                 var offsetY = 0f
                 if (mode == 15) {
                     if (i in 0..4) { 
-                        offsetX = i * stepX; offsetY = 0f 
+                        offsetX = i.toFloat() * stepX; offsetY = 0f 
                     } else if (i in 5..9) { 
-                        offsetX = (i - 5) * stepX + stepX / 2f; offsetY = stepY 
+                        offsetX = (i - 5).toFloat() * stepX + stepX / 2f; offsetY = stepY 
                     } else if (i in 10..14) { 
-                        offsetX = (i - 10) * stepX; offsetY = 2 * stepY 
+                        offsetX = (i - 10).toFloat() * stepX; offsetY = 2f * stepY 
                     }
                 } else {
                     val row = i / 3
                     val col = i % 3
-                    offsetX = col * stepX
-                    offsetY = row * stepY
+                    offsetX = col.toFloat() * stepX
+                    offsetY = row.toFloat() * stepY
                 }
                 keyPositions.add(Pair(baseX + offsetX, baseY + offsetY))
             }
@@ -1351,13 +1349,13 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
             val dot = TextView(this).apply {
                 text = "${i + 1}"
                 setTextColor(c(themeAccent))
-                textSize = 15f
+                textSize = 16f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(Color.parseColor("#CC0F172A"))
-                    setStroke(dp(1.5f), c(themeAccent))
+                    setStroke((2 * resources.displayMetrics.density).toInt(), c(themeAccent))
                 }
             }
             
@@ -1392,14 +1390,14 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
                                     var offsetY = 0f
                                     
                                     if (mode == 15) {
-                                        if (j in 1..4) { offsetX = j * stepX; offsetY = 0f }
-                                        else if (j in 5..9) { offsetX = (j - 5) * stepX + stepX / 2f; offsetY = stepY }
-                                        else if (j in 10..14) { offsetX = (j - 10) * stepX; offsetY = 2 * stepY }
+                                        if (j in 1..4) { offsetX = j.toFloat() * stepX; offsetY = 0f }
+                                        else if (j in 5..9) { offsetX = (j - 5).toFloat() * stepX + stepX / 2f; offsetY = stepY }
+                                        else if (j in 10..14) { offsetX = (j - 10).toFloat() * stepX; offsetY = 2f * stepY }
                                     } else {
                                         val row = j / 3
                                         val col = j % 3
-                                        offsetX = col * stepX
-                                        offsetY = row * stepY
+                                        offsetX = col.toFloat() * stepX
+                                        offsetY = row.toFloat() * stepY
                                     }
 
                                     val nx = cx + offsetX
@@ -1425,15 +1423,15 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
         calibrationBtnContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10f), 0, dp(10f), 0)
+            setPadding((10 * resources.displayMetrics.density).toInt(), 0, (10 * resources.displayMetrics.density).toInt(), 0)
         }
 
         val btnSave = Button(this).apply {
             text = "✔ 保存"
             setTextColor(Color.WHITE)
             textSize = 12f
-            setPadding(dp(15f), dp(8f), dp(15f), dp(8f))
-            background = GradientDrawable().apply { setColor(c("#34D399")); cornerRadius = dp(8f).toFloat() }
+            setPadding((15 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(), (15 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt())
+            background = GradientDrawable().apply { setColor(Color.parseColor("#34D399")); cornerRadius = 8f }
             setOnClickListener {
                 saveKeyPositions(mode)
                 keyMode = mode
@@ -1447,8 +1445,8 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
             text = "✖ 取消"
             setTextColor(Color.WHITE)
             textSize = 12f
-            setPadding(dp(15f), dp(8f), dp(15f), dp(8f))
-            background = GradientDrawable().apply { setColor(c("#F87171")); cornerRadius = dp(8f).toFloat() }
+            setPadding((15 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(), (15 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt())
+            background = GradientDrawable().apply { setColor(Color.parseColor("#F87171")); cornerRadius = 8f }
             setOnClickListener { 
                 loadKeyPositions()
                 exitCalibration() 
@@ -1459,26 +1457,25 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
             text = if (autoLayoutEnabled) "自动对齐: 开" else "自动对齐: 关"
             setTextColor(Color.WHITE)
             textSize = 12f
-            setPadding(dp(15f), dp(8f), dp(15f), dp(8f))
+            setPadding((15 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt(), (15 * resources.displayMetrics.density).toInt(), (8 * resources.displayMetrics.density).toInt())
             background = GradientDrawable().apply { 
-                setColor(if (autoLayoutEnabled) c("#38BDF8") else Color.parseColor("#64748B")) 
-                cornerRadius = dp(8f).toFloat() 
+                setColor(if (autoLayoutEnabled) Color.parseColor("#38BDF8") else Color.parseColor("#64748B")) 
+                cornerRadius = 8f 
             }
             setOnClickListener {
                 autoLayoutEnabled = !autoLayoutEnabled
                 prefs.edit().putBoolean("auto_key_layout", autoLayoutEnabled).apply()
                 text = if (autoLayoutEnabled) "自动对齐: 开" else "自动对齐: 关"
                 background = GradientDrawable().apply { 
-                    setColor(if (autoLayoutEnabled) c("#38BDF8") else Color.parseColor("#64748B")) 
-                    cornerRadius = dp(8f).toFloat() 
+                    setColor(if (autoLayoutEnabled) Color.parseColor("#38BDF8") else Color.parseColor("#64748B")) 
+                    cornerRadius = 8f 
                 }
             }
         }
 
         calibrationBtnContainer?.addView(btnSave)
-        // 直接使用 MarginLayoutParams 代替 Space，以防依赖问题
-        val spacer1 = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(10f), 1) }
-        val spacer2 = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(10f), 1) }
+        val spacer1 = View(this).apply { layoutParams = LinearLayout.LayoutParams((10 * resources.displayMetrics.density).toInt(), 1) }
+        val spacer2 = View(this).apply { layoutParams = LinearLayout.LayoutParams((10 * resources.displayMetrics.density).toInt(), 1) }
         calibrationBtnContainer?.addView(spacer1)
         calibrationBtnContainer?.addView(btnCancel)
         calibrationBtnContainer?.addView(spacer2)
@@ -1490,8 +1487,8 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
         ).apply { 
             gravity = Gravity.BOTTOM or Gravity.START
-            x = dp(20f)
-            y = dp(30f)
+            x = (20 * resources.displayMetrics.density).toInt()
+            y = (30 * resources.displayMetrics.density).toInt()
         }
         
         windowManager.addView(calibrationBtnContainer, bp)
