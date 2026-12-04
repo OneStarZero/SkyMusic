@@ -989,7 +989,7 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         
         // 🌟 核心修改 1：重写宽度计算，缩小尺寸并限制最大宽度
-        val maxWidthPx = if (land) dp(240) else dp(280) // 横屏最大 240dp，竖屏最大 280dp
+        val maxWidthPx = if (land) dp(240f) else dp(280f) // 横屏最大 240dp，竖屏最大 280dp
         val targetWidth = if (land) (dm.widthPixels * 0.40f).toInt() else (dm.widthPixels * 0.60f).toInt()
         playerParams.width = Math.min(targetWidth, maxWidthPx)
         
@@ -1059,7 +1059,7 @@ val a = (panelAlpha * 255).toInt().coerceIn(150, 255)
 
         enableDrag(pv.root, playerParams) { isPlaying }
         floatView.addView(pv.root)
-        windowManager.updateLayout(floatView, playerParams)
+        windowManager.updateViewLayout(floatView, playerParams)
         lastRenderedNoteIndex = -1
         updatePlayerUI(force = true)
     }

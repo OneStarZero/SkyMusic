@@ -19,44 +19,24 @@ android {
     }
 
     buildTypes {
-        release {
-            // 🌟 开启 R8 混淆与资源压缩（必须配合 proguard-rules.pro 才能防报错）
-            isMinifyEnabled = true
-            isShrinkResources = true
+    release {
+            isMinifyEnabled = true         // ★ 开启 R8 代码混淆与压缩
+            isShrinkResources = true       // ★ 开启无用资源剔除（图片等）
             proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
+                getDefaultProguardFile("proguard-android-optimize.txt"), // ★ 官方优化版规则
                 "proguard-rules.pro"
             )
-            // 移除无用的 debug 信息
-            ndk {
-                debugSymbolLevel = "NONE"
-            }
+            signingConfig = signingConfigs.getByName("release") // 保持你原有的签名配置
         }
     }
 
-    // 保留全架构，保证老旧设备、模拟器都能安装
-    splits {
-        abi {
-            isEnable = false
+    // ★ 打包时去除不需要的架构和资源，进一步减小体积
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
-    // 关闭耗时的 Lint 检查，防止因为误报导致编译失败
-    lint {
-        checkReleaseBuilds = false
-        abortOnError = false
     }
 }
-
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
