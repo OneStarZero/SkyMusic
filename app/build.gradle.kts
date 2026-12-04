@@ -26,7 +26,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"), // ★ 官方优化版规则
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release") // 保持你原有的签名配置
         }
     }
 
