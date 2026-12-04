@@ -1,19 +1,24 @@
-# 保留 WebView 的 JS 接口
+# ==============================================
+# SkyMusic 混淆规则
+# ==============================================
+
+# 1. 保留 WebView 的 JS 接口，防止 AndroidBridge 失效
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.skymusic.MainActivity$WebAppInterface { *; }
 
-# 保留 JSON 数据类
+# 2. 保留所有数据模型（JSON 序列化/反序列化）
 -keep class com.skymusic.** { *; }
 -dontwarn org.json.**
 
+# 3. 保留 Kotlin 协程及反射使用的类
+-keepnames class kotlinx.** { *; }
 
-# 移除 Log 日志输出（减小体积 + 提速）
--assumenosideeffects class android.util.Log {
-    public static *** d(...);
-    public static *** v(...);
-    public static *** i(...);
-    public static *** w(...);
-    public static *** e(...);
-}
+# 4. 保留原生悬浮窗和 Service
+-keep class com.skymusic.FloatingWindowService { *; }
+-keep class com.skymusic.SkyAccessibilityService { *; }
+
+# 5. R8 内部优化警告忽略
+-dontwarn android.webkit.**
+-dontwarn androidx.core.**
