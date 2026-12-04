@@ -1,14 +1,14 @@
 import { initMidi } from './midi-parser.js';
 import { initRandomBackground } from './bg.js';
 import { initAutoModels } from './modelRegistry.js';
-import { initUpdater } from './updater.js';
+import { showToast } from './ui.js';
 
-// 全局 Loading 隐藏函数
+// 全局 Loading 遮罩层隐藏
 function hideLoadingOverlay(loadingScreen) {
     if (!loadingScreen) return;
-    loadingScreen.classList.add('hidden');
     loadingScreen.style.transition = 'opacity 0.5s ease, visibility 0.5s';
     loadingScreen.style.opacity = '0';
+    loadingScreen.style.visibility = 'hidden';
     setTimeout(() => {
         loadingScreen.style.display = 'none';
     }, 500);
@@ -22,80 +22,80 @@ document.addEventListener('DOMContentLoaded', () => {
     const progressBar = document.getElementById('loadProgressBar');
     const progressGlow = document.getElementById('loadProgressGlow');
 
-    // 初始化模型注册表挂载点
+    // 挂载全局模型注册表
     window.SkyMusicModels = {
         selected: null,
         map: {},
         list: []
     };
 
-    // 🌟 状态更新函数
+    // 状态更新函数
     function updateLoadState(title, sub, percent) {
         if (loadStatus) loadStatus.textContent = title;
         if (loadSubStatus) loadSubStatus.textContent = sub;
         if (progressText) progressText.textContent = Math.round(percent) + '%';
         if (progressBar) progressBar.style.width = percent + '%';
-        if (progressGlow) progressGlow.style.left = `calc(${percent}% - 5px)`;
+        if (progressGlow) progressGlow.style.left = `calc(${percent}% - 50px)`;
     }
 
     // 全局错误捕获
     window.addEventListener('error', (e) => {
-        updateLoadState("发生了一点小意外", `脚本错误: ${e.message || '未知错误'}`, 100);
-        console.error('[GlobalError]', e.error || e.message);
+        updateLoadState('发生了一个小故障', e.message || '未知错误', 100);
+        console.error('[全局错误]', e.error || e.message);
         setTimeout(() => hideLoadingOverlay(loadingScreen), 1000);
     });
 
     window.addEventListener('unhandledrejection', (e) => {
         const reason = e.reason?.message || e.reason || '未处理的异步异常';
-        updateLoadState("发生了一点小意外", `异步错误: ${reason}`, 100);
-        console.error('[UnhandledRejection]', e.reason);
+        updateLoadState('发生了一个小故障', reason, 100);
+        console.error('[未处理的 Promise 拒绝]', e.reason);
         setTimeout(() => hideLoadingOverlay(loadingScreen), 1000);
     });
 
-    // 1. 本地初始化进度 (10%)
-    updateLoadState("正在初始化核心模块...", "加载本地配置", 10);
-    initMidi();
+    // 1. 初始化进度 (10%)
+    updateLoadState('正在初始化核心模块...', '加载本地配置', 10);
 
-    // 🌟 启动后台静默检查更新（不阻塞主流程）
-    initUpdater();
-
-    // 2. 渲染背景 (40%)
     setTimeout(() => {
-        updateLoadState("正在生成背景光影...", "初始化本地渲染", 40);
-        initRandomBackground();
-        const canvas = document.getElementById('bgCanvas');
-        if (canvas) canvas.classList.add('loaded');
+        // 2. 进度条背景 (40%)
+        updateLoadState('正在生成背景光影...', '初始化本地资源', 40);
+        try {
+            initRandomBackground();
+            const canvas = document.getElementById('bgCanvas');
+            if (canvas) canvas.classList.add('loaded');
+        } catch (err) {
+            console.warn("背景初始化失败", err);
+        }
 
         // 3. 加载模型 (75%)
         setTimeout(async () => {
-            updateLoadState("正在加载 MIDI 解析引擎...", "初始化本地模型", 75);
-
+            updateLoadState('正在加载 MIDI 解析引擎...', '初始化本地模型', 75);
             try {
                 const { models, modelMap } = await initAutoModels({
                     containerId: 'modelContainer',
-                    onSelect: (modelItem) => {
-                        window.SkyMusicModels.selected = modelItem;
-                    },
-                    logFn: (msg) => console.log(msg)
+                    defaultMode: 'fastpro'
                 });
+                window.SkyMusicModels.selected = models[0];
                 window.SkyMusicModels.list = models || [];
                 window.SkyMusicModels.map = modelMap || {};
+                initMidi();
             } catch (err) {
-                console.warn('[AutoModelsFallback]', err);
+                console.warn("[AutoModelsFallback]", err);
+                // 兜底也要初始化 MIDI
+                initMidi();
             }
 
             // 4. 完成加载 (100%)
             setTimeout(() => {
-                updateLoadState("准备就绪", "欢迎使用 SkyMusic", 100);
+                updateLoadState('准备就绪', '欢迎使用 SkyMusic', 100);
                 setTimeout(() => {
                     hideLoadingOverlay(loadingScreen);
                 }, 600);
             }, 400);
-        }, 400);
-    }, 200);
+        }, 200);
+    }, 500);
 
-    // 最终安全兜底
+    // 终极安全网
     setTimeout(() => {
         hideLoadingOverlay(loadingScreen);
-    }, 6000);
+    }, 5000);
 });

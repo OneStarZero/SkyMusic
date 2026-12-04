@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.animation.OvershootInterpolator
@@ -28,12 +29,7 @@ class MainActivity : AppCompatActivity() {
     private var webViewInstance: WebView? = null
     private var density = 1f
 
-    private var btnOverlay: TextView? = null
-    private var btnAccessibility: TextView? = null
-    private var btnRefreshBg: TextView? = null
-    private var btnFloatBall: TextView? = null
-    private var topBarScroll: HorizontalScrollView? = null
-
+    // MIDI 选择器回调
     private val midiPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK && result.data != null) {
             val midiPath = result.data?.getStringExtra("midiPath")
@@ -46,182 +42,85 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
-
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        density = resources.displayMetrics.density
+        
+        try {
+            density = resources.displayMetrics.density
+            val prefs = getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE)
+            val bgTop = prefs.getString("theme_bg_top", "#0B1120") ?: "#0B1120"
+            val accent = prefs.getString("theme_accent", "#7DD3FC") ?: "#7DD3FC"
 
-        requestLegacyStorageIfNeeded()
-
-        val prefs = getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE)
-        val bgTop = prefs.getString("theme_bg_top", "#0B1120") ?: "#0B1120"
-        val accent = prefs.getString("theme_accent", "#7DD3FC") ?: "#7DD3FC"
-
-        val rootLayout = FrameLayout(this).apply {
-            setBackgroundColor(safeColor(bgTop, "#0B1120"))
-        }
-
-        webViewInstance = WebView(this).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                allowFileAccess = true
-                allowContentAccess = true
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
-                    allowFileAccessFromFileURLs = true
-                }
-                cacheMode = WebSettings.LOAD_NO_CACHE
+            val rootLayout = FrameLayout(this).apply {
+                setBackgroundColor(safeColor(bgTop, "#0B1120"))
             }
 
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    pushBridgeStateToWeb()
+            webViewInstance = WebView(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    allowFileAccess = true
+                    allowContentAccess = true
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+                        allowFileAccessFromFileURLs = true
+                    }
+                    cacheMode = WebSettings.LOAD_NO_CACHE
                 }
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(msg: ConsoleMessage?): Boolean {
+                        msg?.let { Log.e("WebViewError", "${it.message()} -- Line ${it.lineNumber()}") }
+                        return super.onConsoleMessage(msg)
+                    }
+                }
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        try { pushBridgeStateToWeb() } catch (e: Exception) {}
+                    }
+                    // ★ 拦截所有外部链接，强制交给系统浏览器
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val url = request?.url?.toString() ?: return false
+                        if (url.startsWith("http://") || url.startsWith("https://")) {
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                intent.addCategory(Intent.CATEGORY_BROWSABLE)
+                                startActivity(intent)
+                                return true // 拦截，不在 WebView 内加载
+                            } catch (e: Exception) {
+                                Log.e("MainActivity", "打开浏览器失败", e)
+                            }
+                        }
+                        return super.shouldOverrideUrlLoading(view, request)
+                    }
+                }
+
+                addJavascriptInterface(WebAppInterface(), "AndroidBridge")
+                loadUrl("file:///android_asset/index.html")
             }
 
-            addJavascriptInterface(WebAppInterface(), "AndroidBridge")
-            loadUrl("file:///android_asset/index.html")
-        }
-
-        rootLayout.addView(webViewInstance, FrameLayout.LayoutParams(-1, -1))
-
-        val barScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipToPadding = false
-        }
-        topBarScroll = barScroll
-
-        val barContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(5), dp(6), dp(5))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(Color.parseColor("#990B1120"))
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), Color.parseColor("#33FFFFFF"))
-            }
-        }
-
-        fun createActionBtn(label: String, strokeHex: String = "#33FFFFFF", onClick: () -> Unit): TextView {
-            return TextView(this).apply {
-                text = label
-                textSize = 11.5f
-                setTextColor(Color.parseColor("#F8FAFC"))
-                gravity = Gravity.CENTER
-                setSingleLine(true)
-                ellipsize = TextUtils.TruncateAt.MARQUEE
-                marqueeRepeatLimit = -1
-                isSelected = true
-                setPadding(dp(9), dp(5), dp(9), dp(5))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(Color.parseColor("#551E293B"))
-                    cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1).coerceAtLeast(1), safeColor(strokeHex, "#33FFFFFF"))
-                }
-                setOnClickListener { view ->
-                    view.animate()
-                        .scaleX(0.92f).scaleY(0.92f).setDuration(80)
-                        .withEndAction {
-                            view.animate().scaleX(1f).scaleY(1f)
-                                .setInterpolator(OvershootInterpolator(1.6f)).setDuration(140).start()
-                        }.start()
-                    onClick()
+            rootLayout.addView(webViewInstance, FrameLayout.LayoutParams(-1, -1))
+            setContentView(rootLayout)
+            
+            PreviewBridge.setOnStateChange { state, progressMs, totalMs ->
+                runOnUiThread {
+                    try {
+                        webViewInstance?.evaluateJavascript(
+                            "if (window.onPreviewState) window.onPreviewState('$state', $progressMs, $totalMs);",
+                            null
+                        )
+                    } catch (e: Exception) {}
                 }
             }
-        }
-
-        btnOverlay = createActionBtn("开启悬浮窗") { openOverlayPermissionSettings() }
-        btnAccessibility = createActionBtn("无障碍权限") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-        btnRefreshBg = createActionBtn("刷新背景") {
-            webViewInstance?.evaluateJavascript("if (window.refreshRandomBackground) window.refreshRandomBackground();", null)
-            Toast.makeText(this, "✨ 正在刷新星空背景", Toast.LENGTH_SHORT).show()
-        }
-        btnFloatBall = createActionBtn("开启悬浮球", accent) {
-            if (!hasOverlayPermission()) {
-                Toast.makeText(this, "请先开启悬浮窗权限", Toast.LENGTH_SHORT).show()
-                openOverlayPermissionSettings()
-            } else {
-                startFloatingServiceSafe()
-                Toast.makeText(this, "🚀 悬浮球已启动", Toast.LENGTH_SHORT).show()
-                pushBridgeStateToWeb()
+        } catch (e: Throwable) {
+            Log.e("MainActivity", "启动异常崩溃", e)
+            val tv = TextView(this).apply {
+                text = "启动异常: ${e.message}"
+                setTextColor(Color.RED); textSize = 16f; gravity = Gravity.CENTER
             }
-        }
-
-        val gap = dp(5)
-        barContainer.addView(btnOverlay)
-        barContainer.addView(Space(this).apply { layoutParams = LinearLayout.LayoutParams(gap, 1) })
-        barContainer.addView(btnAccessibility)
-        barContainer.addView(Space(this).apply { layoutParams = LinearLayout.LayoutParams(gap, 1) })
-        barContainer.addView(btnRefreshBg)
-        barContainer.addView(Space(this).apply { layoutParams = LinearLayout.LayoutParams(gap, 1) })
-        barContainer.addView(btnFloatBall)
-
-        barScroll.addView(barContainer)
-        rootLayout.addView(barScroll, FrameLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.TOP or Gravity.END
-            topMargin = dp(20)
-            rightMargin = dp(10)
-            leftMargin = dp(10)
-        })
-
-        setContentView(rootLayout)
-        refreshPermissionIndicators()
-
-        PreviewBridge.setOnStateChange { state, progressMs, totalMs ->
-            runOnUiThread {
-                webViewInstance?.evaluateJavascript(
-                    "if (window.onPreviewState) window.onPreviewState('$state', $progressMs, $totalMs);",
-                    null
-                )
-            }
-        }
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        density = resources.displayMetrics.density
-        pushBridgeStateToWeb()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        refreshPermissionIndicators()
-        pushBridgeStateToWeb()
-    }
-
-    override fun onDestroy() {
-        PreviewBridge.stop()
-        PreviewBridge.setOnStateChange(null)
-        webViewInstance?.apply {
-            stopLoading()
-            removeJavascriptInterface("AndroidBridge")
-            destroy()
-        }
-        webViewInstance = null
-        super.onDestroy()
-    }
-
-    private fun requestLegacyStorageIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            val perms = mutableListOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-                perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            }
-            val missing = perms.filter {
-                ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-            }
-            if (missing.isNotEmpty()) {
-                storagePermissionLauncher.launch(missing.toTypedArray())
-            }
+            setContentView(tv)
         }
     }
 
@@ -231,28 +130,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun openOverlayPermissionSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (e: Exception) {}
         }
     }
 
     private fun startFloatingServiceSafe(extraIntent: Intent? = null) {
-        val intent = extraIntent ?: Intent(this, FloatingWindowService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
-    }
-
-    private fun refreshPermissionIndicators() {
-        val hasOverlay = hasOverlayPermission()
-        val hasA11y = SkyAccessibilityService.instance != null
-
-        btnOverlay?.text = if (hasOverlay) "悬浮窗✓" else "开启悬浮窗"
-        btnOverlay?.setTextColor(if (hasOverlay) Color.parseColor("#86EFAC") else Color.parseColor("#F8FAFC"))
-
-        btnAccessibility?.text = if (hasA11y) "无障碍✓" else "无障碍权限"
-        btnAccessibility?.setTextColor(if (hasA11y) Color.parseColor("#86EFAC") else Color.parseColor("#F8FAFC"))
+        try {
+            val intent = extraIntent ?: Intent(this, FloatingWindowService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        } catch (e: Exception) {}
     }
 
     private fun pushBridgeStateToWeb() {
@@ -268,22 +156,17 @@ class MainActivity : AppCompatActivity() {
             put("sdkInt", Build.VERSION.SDK_INT)
         }
         webViewInstance?.post {
-            webViewInstance?.evaluateJavascript(
-                "if (window.onNativeStateSync) window.onNativeStateSync(${JSONObject.quote(stateJson.toString())});",
-                null
-            )
+            try {
+                webViewInstance?.evaluateJavascript(
+                    "if (window.onNativeStateSync) window.onNativeStateSync(${JSONObject.quote(stateJson.toString())});",
+                    null
+                )
+            } catch (e: Exception) {}
         }
     }
 
-    private fun dp(value: Int): Int = (value * density).toInt()
-
-    private fun safeColor(hex: String, fallback: String): Int {
-        return try {
-            Color.parseColor(hex)
-        } catch (_: Exception) {
-            Color.parseColor(fallback)
-        }
-    }
+    private fun dp(value: Float): Int = (value * density).toInt()
+    private fun safeColor(hex: String, fallback: String): Int = try { Color.parseColor(hex) } catch (_: Exception) { Color.parseColor(fallback) }
 
     inner class WebAppInterface {
         @JavascriptInterface
@@ -294,12 +177,14 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun openMidiPicker() {
-            runOnUiThread { midiPickerLauncher.launch(Intent(this@MainActivity, MidiPickerActivity::class.java)) }
-        }
-
-        @JavascriptInterface
-        fun setTopBarVisible(visible: Boolean) = runOnUiThread {
-            topBarScroll?.visibility = if (visible) View.VISIBLE else View.GONE
+            runOnUiThread {
+                try {
+                    midiPickerLauncher.launch(Intent(this@MainActivity, MidiPickerActivity::class.java))
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "无法启动文件选择器: ${e.message}", Toast.LENGTH_LONG).show()
+                    Log.e("MainActivity", "MIDI 选择器崩溃", e)
+                }
+            }
         }
 
         @JavascriptInterface
@@ -318,7 +203,6 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun requestStateSync() = runOnUiThread {
-            refreshPermissionIndicators()
             pushBridgeStateToWeb()
         }
 
@@ -327,7 +211,23 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun openAccessibilitySettings() = runOnUiThread {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {}
+        }
+
+        // ★ 新增：打开外部链接（强制调起系统默认浏览器）
+        @JavascriptInterface
+        fun openExternalUrl(url: String) = runOnUiThread {
+            try {
+                val uri = Uri.parse(url)
+                val intent = Intent(Intent.ACTION_VIEW, uri)
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                intent.addCategory(Intent.CATEGORY_BROWSABLE)
+                startActivity(intent)
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
+            }
         }
 
         @JavascriptInterface
@@ -413,13 +313,8 @@ class MainActivity : AppCompatActivity() {
             val baseName = if (name.contains(" || ")) name.substringBefore(" || ").trim() else name
             val modelName = if (name.contains(" || ")) name.substringAfter(" || ").trim() else payload.optString("model", "")
 
-            val fileName = if (modelName.isNotBlank()) {
-                "$baseName-$author ||$modelName.txt"
-            } else {
-                "$baseName-$author.txt"
-            }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-
-            File(folder, fileName).writeText(fullJson, Charsets.UTF_8)
+            val fileName = if (modelName.isNotBlank()) "$baseName-$author ||$modelName.txt" else "$baseName-$author.txt"
+            File(folder, fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")).writeText(fullJson, Charsets.UTF_8)
             Toast.makeText(this, "✅ 已保存", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             Toast.makeText(this, "❌ 保存失败: ${e.message}", Toast.LENGTH_SHORT).show()

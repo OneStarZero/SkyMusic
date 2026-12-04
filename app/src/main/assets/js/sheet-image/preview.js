@@ -10,12 +10,14 @@ export const view = {
   raw: null, title: '未命名乐谱', author: '', model: '', transcriber: '',
   rows: 15, tol: 25, bpm: 0, style: STYLE_DEFAULTS, layout: null, pages: [], selected: [],
   info: null, infoItems: [], busy: false,
-  customCols: 5, customRows: 12, currentPageIndex: 0, zoomLevel: 0.5,
+  customCols: 5, customRows: 12, currentPageIndex: 0, 
+  zoomLevel: 0.8, panX: 0, panY: 0,
   root: null, canvas: null, zoomWrap: null, zoomBadge: null, floatPageEl: null, pickEl: null, btnSelectAll: null,
   progOverlay: null, progText: null, progFill: null, themePanel: null, themeList: null, cornerList: null,
-  unselectedTipEl: null, titleEl: null, scrollHintEl: null, jumpModal: null,
+  unselectedTipEl: null, titleEl: null, jumpModal: null,
   _lastRows: -1, _lastTol: -1,
   saveTimeoutId: null,
+  key15Btn: null, key9Btn: null
 };
 
 let isRendering = false;
@@ -54,9 +56,19 @@ window.onSheetImageSaved = function(resStr) {
 };
 
 function resetZoom() {
-  view.zoomLevel = 0.5;
-  if (view.zoomWrap) view.zoomWrap.style.transform = `scale(0.5)`;
-  if (view.zoomBadge) view.zoomBadge.textContent = '50%';
+  view.zoomLevel = 0.8;
+  view.panX = 0;
+  view.panY = 0;
+  applyTransform();
+}
+
+function applyTransform() {
+  if (view.zoomWrap) {
+    view.zoomWrap.style.transform = `scale(${view.zoomLevel}) translate(${view.panX}px, ${view.panY}px)`;
+  }
+  if (view.zoomBadge) {
+    view.zoomBadge.textContent = Math.round(view.zoomLevel * 100) + '%';
+  }
 }
 
 function updateTitleMarquee() {
@@ -65,27 +77,21 @@ function updateTitleMarquee() {
   view.titleEl.classList.remove('marquee');
   view.titleEl.style.transform = 'translateX(0)';
   
-  // 强制回流以应用新文字宽度
   void view.titleEl.offsetWidth; 
   
   const containerWidth = view.titleEl.parentElement.clientWidth;
   const textWidth = view.titleEl.scrollWidth;
   
   if (textWidth > containerWidth) {
-    // 滚动距离 = 容器宽度 - 文本宽度 - 20px 边距
     const scrollAmount = containerWidth - textWidth - 20;
     view.titleEl.style.setProperty('--scroll-amount', `${scrollAmount}px`);
     view.titleEl.classList.add('marquee');
   }
 }
 
-function checkScrollHint() {
-  if (!view.zoomWrap || !view.scrollHintEl) return;
-  if (view.zoomWrap.scrollHeight > view.zoomWrap.clientHeight + 20) {
-    view.scrollHintEl.style.display = 'block';
-  } else {
-    view.scrollHintEl.style.display = 'none';
-  }
+function updateKeyUI() {
+  if (view.key15Btn) view.key15Btn.classList.toggle('active', view.rows === 15);
+  if (view.key9Btn) view.key9Btn.classList.toggle('active', view.rows === 9);
 }
 
 function updateSelectUI() {
@@ -130,9 +136,9 @@ function renderCurrentPage() {
     if (prevBtn) prevBtn.classList.toggle('smsi-disabled', view.currentPageIndex === 0);
     if (nextBtn) nextBtn.classList.toggle('smsi-disabled', view.currentPageIndex === view.pages.length - 1);
 
+    updateKeyUI();
     resetZoom();
     updateSelectUI();
-    setTimeout(checkScrollHint, 100);
     isRendering = false;
   });
 }
@@ -240,16 +246,29 @@ async function saveBrowserImage(isLong) {
   }
 }
 
-function setupPinchZoom() {
+function setupGestures() {
   const el = document.getElementById('smsi-preview-area');
   if (!el) return;
+
   let startDist = 0;
   let startZoom = 1.0;
+  let startPanX = 0;
+  let startPanY = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let isDragging = false;
 
   el.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) {
       startDist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
       startZoom = view.zoomLevel;
+      isDragging = false;
+    } else if (e.touches.length === 1) {
+      isDragging = true;
+      lastX = e.touches[0].pageX;
+      lastY = e.touches[0].pageY;
+      startPanX = view.panX;
+      startPanY = view.panY;
     }
   }, { passive: false });
 
@@ -257,22 +276,29 @@ function setupPinchZoom() {
     if (e.touches.length === 2 && startDist > 0) {
       e.preventDefault();
       const dist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
-      const newZoom = Math.max(0.2, Math.min(4.0, startZoom * (dist / startDist)));
+      const newZoom = Math.max(0.4, Math.min(1.5, startZoom * (dist / startDist)));
       
       view.zoomLevel = newZoom;
-      if (view.zoomWrap) {
-        view.zoomWrap.style.transition = 'none';
-        view.zoomWrap.style.transform = `scale(${newZoom})`;
-      }
-      if (view.zoomBadge) view.zoomBadge.textContent = Math.round(newZoom * 100) + '%';
+      applyTransform();
+      
+    } else if (e.touches.length === 1 && isDragging) {
+      e.preventDefault();
+      const dx = e.touches[0].pageX - lastX;
+      const dy = e.touches[0].pageY - lastY;
+      
+      view.panX = startPanX + dx / view.zoomLevel;
+      view.panY = startPanY + dy / view.zoomLevel;
+      
+      applyTransform();
     }
   }, { passive: false });
 
   el.addEventListener('touchend', (e) => {
     if (e.touches.length < 2) {
       startDist = 0;
-      if (view.zoomWrap) view.zoomWrap.style.transition = 'transform 0.2s ease-out';
-      setTimeout(checkScrollHint, 100);
+    }
+    if (e.touches.length === 0) {
+      isDragging = false;
     }
   }, { passive: false });
 }
@@ -311,6 +337,12 @@ function onOverlayClick(e) {
   else if (act === 'theme') { view.themePanel.classList.add('smsi-show'); }
   else if (act === 'theme-close') { view.themePanel.classList.remove('smsi-show'); }
   else if (act === 'random') { if(applyRandom(view, showToast)) { rebuild(); renderCurrentPage(); } }
+  else if (act === 'reset-zoom') { resetZoom(); }
+  else if (act === 'key15' || act === 'key9') {
+    view.rows = act === 'key15' ? 15 : 9;
+    rebuild();
+    renderCurrentPage();
+  }
   else if (act === 'select-all') {
     const next = view.selected.filter(Boolean).length !== view.pages.length;
     view.selected.fill(next); updateSelectUI();
@@ -387,8 +419,9 @@ export function openSheetImagePreview(sheet, opts) {
     view.cornerList = rootEl.querySelector('[data-role="corner-list"]');
     view.unselectedTipEl = rootEl.querySelector('#smsi-unselected-tip');
     view.titleEl = rootEl.querySelector('#smsi-title-text');
-    view.scrollHintEl = rootEl.querySelector('#smsi-scroll-hint');
     view.jumpModal = rootEl.querySelector('#smsi-jump-modal');
+    view.key15Btn = rootEl.querySelector('[data-act="key15"]');
+    view.key9Btn = rootEl.querySelector('[data-act="key9"]');
 
     const jumpInput = rootEl.querySelector('#smsi-jump-input');
     const jumpCancel = rootEl.querySelector('#smsi-jump-cancel');
@@ -406,14 +439,8 @@ export function openSheetImagePreview(sheet, opts) {
         }
     });
 
-    view.zoomWrap.addEventListener('scroll', () => {
-        if (view.zoomWrap.scrollTop > 10) {
-            view.scrollHintEl.style.display = 'none';
-        }
-    });
-
     buildThemeLists(view);
-    setupPinchZoom();
+    setupGestures();
 
     const rowsSlider = rootEl.querySelector('[data-role="rows-slider"]');
     const colsSlider = rootEl.querySelector('[data-role="cols-slider"]');
@@ -429,7 +456,6 @@ export function openSheetImagePreview(sheet, opts) {
     });
   }
 
-  // 🌟 初始化精确的标题跑马灯
   updateTitleMarquee();
 
   view.root.querySelector('[data-role="rows-slider"]').value = view.customRows;

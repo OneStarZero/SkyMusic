@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.Button
@@ -13,9 +14,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Space
 import android.widget.TextView
-import kotlin.math.abs
 
 internal class FloatingWindowUiBuilder(
     private val context: Context,
@@ -27,12 +26,9 @@ internal class FloatingWindowUiBuilder(
     private val onRequestDisallowIntercept: (Boolean) -> Unit
 ) {
 
-    // 🌟 全局圆角参数调大，更现代
-    private val CORNER_RADIUS = 20f
-
     fun shapeDrawable(
         fillColor: Int,
-        cornerRadiusDp: Float = CORNER_RADIUS,
+        cornerRadiusDp: Float = 0f,
         strokeWidthDp: Float = 0f,
         strokeColor: Int = Color.TRANSPARENT,
         isOval: Boolean = false
@@ -75,14 +71,14 @@ internal class FloatingWindowUiBuilder(
     ): FrameLayout {
         val ball = TextView(context).apply {
             text = "✦"
-            textSize = 16f // 缩小悬浮球文字
+            textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(colorOf("#FDE047", "#FDE047"))
             setShadowLayer(6f, 0f, 0f, colorOf("#EAB308", "#EAB308"))
         }
         val wrap = FrameLayout(context).apply {
-            background = shapeDrawable(Color.parseColor("#CC0F172A"), isOval = true)
-            layoutParams = FrameLayout.LayoutParams(dp(42f), dp(42f)) // 缩小悬浮球尺寸为 42dp
+            background = shapeDrawable(Color.parseColor("#CC0F172A"), cornerRadiusDp = 22f, strokeWidthDp = 1f, strokeColor = Color.parseColor("#33FFFFFF"))
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
         wrap.addView(ball)
         playAppearAnimation(wrap)
@@ -118,9 +114,10 @@ internal class FloatingWindowUiBuilder(
     ): PanelViews {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            // ★ 强制全局圆角：根容器
             background = shapeDrawable(
                 fillColor = theme.bgPanelColor,
-                cornerRadiusDp = CORNER_RADIUS,
+                cornerRadiusDp = 16f,
                 strokeWidthDp = 1f,
                 strokeColor = Color.parseColor("#38FFFFFF")
             )
@@ -130,28 +127,32 @@ internal class FloatingWindowUiBuilder(
         val topBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10f), dp(8f), dp(10f), dp(8f)) // 缩小 padding
-            setBackgroundColor(theme.topBarColor)
+            setPadding(dp(14f), dp(10f), dp(10f), dp(10f))
+            // ★ 强制全局圆角：顶部栏配合父容器做圆角裁剪
+            background = shapeDrawable(
+                fillColor = theme.topBarColor,
+                cornerRadiusDp = 16f
+            )
         }
         val titleText = marqueeText(
             text = theme.pageTitle,
             textColor = theme.textMainColor,
-            textSizeSp = 13f, // 缩小字体
+            textSizeSp = 14.5f,
             bold = true,
             lp = LinearLayout.LayoutParams(0, -2, 1f)
         )
         val btnRefresh = TextView(context).apply {
             text = "↻"
-            textSize = 13f
+            textSize = 15f
             setTextColor(theme.accentColor)
-            setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
+            setPadding(dp(8f), dp(2f), dp(8f), dp(2f))
             setOnClickListener { onRefresh() }
         }
         val btnClose = TextView(context).apply {
             text = "✕"
-            textSize = 13f
+            textSize = 15f
             setTextColor(theme.textMainColor)
-            setPadding(dp(6f), dp(2f), dp(4f), dp(2f))
+            setPadding(dp(8f), dp(2f), dp(4f), dp(2f))
             setOnClickListener { onClose() }
         }
         topBar.addView(titleText)
@@ -176,9 +177,15 @@ internal class FloatingWindowUiBuilder(
 
         val bottom = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(theme.bottomBarColor)
-            layoutParams = LinearLayout.LayoutParams(-1, dp(40f)) // 缩小底栏高度
+            // ★ 强制全局圆角：底部栏
+            background = shapeDrawable(
+                fillColor = theme.bottomBarColor,
+                cornerRadiusDp = 16f
+            )
+            layoutParams = LinearLayout.LayoutParams(-1, dp(48f))
         }
+        
+        // ★ 修复乱码：全部替换为标准 Unicode 字符
         fun navItem(icon: String, label: String, targetPage: Int): LinearLayout {
             val active = theme.currentPage == targetPage
             val fg = if (active) theme.accentColor else theme.textSoftColor
@@ -187,37 +194,94 @@ internal class FloatingWindowUiBuilder(
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
                 setOnClickListener {
-                    it.animate().scaleX(0.92f).scaleY(0.92f)
-                        .setDuration(80)
-                        .withEndAction {
-                            it.animate().scaleX(1f).scaleY(1f)
-                                .setInterpolator(OvershootInterpolator(1.6f))
-                                .setDuration(140)
-                                .start()
-                        }.start()
+                    it.animate().scaleX(0.92f).scaleY(0.92f).setDuration(70).withEndAction {
+                        it.animate().scaleX(1f).scaleY(1f)
+                            .setInterpolator(OvershootInterpolator(1.5f)).setDuration(120).start()
+                    }.start()
                     onSelectPage(targetPage)
                 }
                 addView(TextView(context).apply {
                     text = icon
-                    textSize = 13f
+                    textSize = 16f
                     setTextColor(fg)
                     gravity = Gravity.CENTER
                 })
                 addView(TextView(context).apply {
                     text = label
-                    textSize = 9f
+                    textSize = 10.5f
+                    if (active) setTypeface(null, Typeface.BOLD)
                     setTextColor(fg)
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(1f), 0, 0)
                 })
             }
         }
-        bottom.addView(navItem("♪", "本地", 0))
-        bottom.addView(navItem("✈", "App", 1))
+        // 使用 ♫（音符）, ✈（飞机）, ⚙（齿轮）替代可能导致方框的字符
+        bottom.addView(navItem("♫", "本地", 0))
+        bottom.addView(navItem("✈", "发送", 1))
         bottom.addView(navItem("⚙", "设置", 2))
         root.addView(bottom)
 
+        playAppearAnimation(root)
         return PanelViews(root, titleText, scrollView, listContainer)
+    }
+
+    // ★ 新增：倍速滑杆组件（供设置页使用）
+    fun buildSpeedSliderRow(
+        defaultSpeed: Float,
+        textMainColor: Int,
+        accentColor: Int,
+        onPreviewSpeed: (Float) -> Unit,
+        onCommitSpeed: (Float) -> Unit
+    ): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+        }
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val tvVal = TextView(context).apply {
+            text = FloatingWindowHelpers.formatSpeed(defaultSpeed)
+            setTextColor(accentColor)
+            textSize = 12f
+            setSingleLine(true)
+        }
+        top.addView(marqueeText("默认倍速", textMainColor, 13.5f, lp = LinearLayout.LayoutParams(0, -2, 1f)))
+        top.addView(tvVal)
+        row.addView(top)
+
+        val sb = SeekBar(context).apply {
+            max = 25 // 0.5 ~ 3.0 (步长 0.1)
+            progress = ((defaultSpeed - 0.5f) / 0.1f).toInt().coerceIn(0, 25)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(22f)).apply { topMargin = dp(4f) }
+            setOnTouchListener { _, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                        captureScrollY()
+                        onRequestDisallowIntercept(true)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> onRequestDisallowIntercept(false)
+                }
+                false
+            }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val newSpeed = FloatingWindowHelpers.roundSpeed(0.5f + p * 0.1f)
+                    tvVal.text = FloatingWindowHelpers.formatSpeed(newSpeed)
+                    onPreviewSpeed(newSpeed)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) { captureScrollY() }
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val p = seekBar?.progress ?: return
+                    val newSpeed = FloatingWindowHelpers.roundSpeed(0.5f + p * 0.1f)
+                    onCommitSpeed(newSpeed)
+                }
+            })
+        }
+        row.addView(sb)
+        return row
     }
 
     fun buildAlphaSliderRow(
@@ -229,36 +293,70 @@ internal class FloatingWindowUiBuilder(
     ): LinearLayout {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10f), dp(6f), dp(10f), dp(6f)) // 缩小 padding
+            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
         }
-        val label = TextView(context).apply {
-            text = "面板透明度 ${(panelAlpha * 100).toInt()}%"
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val pct = (panelAlpha * 100f).toInt().coerceIn(35, 100)
+        val tvVal = TextView(context).apply {
+            text = "$pct%"
+            setTextColor(accentColor)
             textSize = 12f
-            setTextColor(textMainColor)
+            setSingleLine(true)
         }
-        val seek = SeekBar(context).apply {
+        top.addView(marqueeText("悬浮窗透明度", textMainColor, 13.5f, lp = LinearLayout.LayoutParams(0, -2, 1f)))
+        top.addView(tvVal)
+        row.addView(top)
+
+        val sb = SeekBar(context).apply {
             max = 65
-            progress = ((panelAlpha.coerceIn(0.35f, 1.0f) - 0.35f) * 100f).toInt()
-            progressTintList = android.content.res.ColorStateList.valueOf(accentColor)
-            thumbTintList = android.content.res.ColorStateList.valueOf(accentColor)
+            progress = (pct - 35).coerceIn(0, 65)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(22f)).apply { topMargin = dp(4f) }
+            setOnTouchListener { _, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                        captureScrollY()
+                        onRequestDisallowIntercept(true)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        onRequestDisallowIntercept(false)
+                    }
+                }
+                false
+            }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val currentPct = (35 + p).coerceIn(35, 100)
+                    tvVal.text = "$currentPct%"
+                    onPreviewAlpha(currentPct / 100f)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                    captureScrollY()
+                }
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val p = seekBar?.progress ?: return
+                    val currentPct = (35 + p).coerceIn(35, 100)
+                    tvVal.text = "$currentPct%"
+                    onCommitAlpha(currentPct / 100f)
+                }
+            })
         }
-        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                val alpha = 0.35f + progress / 100f
-                label.text = "面板透明度 ${(alpha * 100).toInt()}%"
-                onPreviewAlpha(alpha)
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {
-                val alpha = 0.35f + (sb?.progress ?: 0) / 100f
-                onCommitAlpha(alpha.coerceIn(0.35f, 1.0f))
-            }
-        })
-        row.addView(label)
-        row.addView(seek)
+        row.addView(sb)
         return row
     }
+
+    data class PlayerViews(
+        val root: LinearLayout,
+        val tvStatus: TextView,
+        val tvNoteProgress: TextView,
+        val tvTimeProgress: TextView,
+        val seekBar: SeekBar,
+        val btnPlayPause: Button,
+        val tvSpeed: TextView
+    )
 
     data class PlayerTheme(
         val songName: String,
@@ -275,171 +373,175 @@ internal class FloatingWindowUiBuilder(
         val pauseBg: GradientDrawable,
     )
 
-    data class PlayerViews(
-        val root: LinearLayout,
-        val tvStatus: TextView,
-        val tvNoteProgress: TextView,
-        val tvTimeProgress: TextView,
-        val seekBar: SeekBar,
-        val btnPlayPause: Button,
-        val tvSpeed: TextView
-    )
-
     fun buildPlayer(
         theme: PlayerTheme,
         onJumpClick: () -> Unit,
-        onSeekChanged: (Float, Boolean) -> Unit,
+        onSeekChanged: (Int, Boolean) -> Unit,
         onSeekStop: () -> Unit,
         onTogglePlay: () -> Unit,
         onSpeedStep: (Float) -> Unit,
         onClosePlayer: () -> Unit
     ): PlayerViews {
-        val root = LinearLayout(context).apply {
+        val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = shapeDrawable(
                 fillColor = theme.bgPanelColor,
-                cornerRadiusDp = CORNER_RADIUS, // 使用大圆角
+                cornerRadiusDp = 16f, 
                 strokeWidthDp = 1f,
                 strokeColor = Color.parseColor("#38FFFFFF")
             )
-            // 缩小整体 padding
-            setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
 
-        // --- 顶部：歌名 + 关闭 ---
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val titleView = marqueeText(
-            text = buildTitleWithBlueModel(theme.songName, theme.model),
-            textColor = theme.textMainColor,
-            textSizeSp = 12.5f, // 缩小字号
-            bold = true,
-            lp = LinearLayout.LayoutParams(0, -2, 1f)
+        layout.addView(marqueeText(buildTitleWithBlueModel(theme.songName, theme.model), theme.textMainColor, 13.5f, bold = true))
+        layout.addView(
+            marqueeText(
+                theme.infoLine,
+                theme.textSoftColor,
+                10.5f,
+                pad = intArrayOf(0, dp(2f), 0, dp(2f))
+            )
         )
-        val btnClose = TextView(context).apply {
-            text = "✕"
-            textSize = 12f
-            setTextColor(theme.textSoftColor)
-            setPadding(dp(6f), dp(2f), dp(2f), dp(2f))
-            setOnClickListener { onClosePlayer() }
-        }
-        header.addView(titleView)
-        header.addView(btnClose)
-        root.addView(header)
 
-        // --- 信息行 ---
-        val infoView = marqueeText(
-            text = theme.infoLine,
-            textColor = theme.textSoftColor,
-            textSizeSp = 10f, // 缩小字号
-            pad = intArrayOf(0, dp(1f), 0, dp(3f))
-        )
-        root.addView(infoView)
-
-        // --- 状态行：状态 + 音符进度（点击跳转） ---
         val statusRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2f), 0, dp(2f))
         }
-        val tvStatus = marqueeText(
-            text = "暂停  |  ${theme.speedText}",
-            textColor = theme.accentColor,
-            textSizeSp = 10f, // 缩小字号
-            bold = true,
-            lp = LinearLayout.LayoutParams(0, -2, 1f)
-        )
-        val tvNoteProgress = marqueeText(
-            text = "0/0 音符 ↴",
-            textColor = theme.textSoftColor,
-            textSizeSp = 10f,
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        ).apply {
-            setOnClickListener { onJumpClick() }
+        val tvStatus = marqueeText("", theme.accentColor, 11f, lp = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6f) })
+        val tvNoteProgress = TextView(context).apply {
+            setTextColor(theme.textMainColor)
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setSingleLine(true)
+            setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
+            background = shapeDrawable(Color.parseColor("#2A38BDF8"), cornerRadiusDp = 4f)
+            setOnClickListener {
+                it.animate().scaleX(0.92f).scaleY(0.92f).setDuration(70).withEndAction {
+                    it.animate().scaleX(1f).scaleY(1f).setDuration(110).start()
+                    onJumpClick()
+                }.start()
+            }
         }
         statusRow.addView(tvStatus)
         statusRow.addView(tvNoteProgress)
-        root.addView(statusRow)
+        layout.addView(statusRow)
 
-        // --- 时间进度 ---
-        val tvTimeProgress = marqueeText(
-            text = "0:00/0:00",
-            textColor = theme.textSoftColor,
-            textSizeSp = 9.5f,
-            pad = intArrayOf(0, dp(1f), 0, dp(1f))
-        )
-        root.addView(tvTimeProgress)
-
-        // --- SeekBar ---
-        val seekBar = SeekBar(context).apply {
-            max = if (theme.totalDurationMs > 0L) theme.totalDurationMs.toInt().coerceAtLeast(1) else 100
-            progress = 0
-            progressTintList = android.content.res.ColorStateList.valueOf(theme.accentColor)
-            thumbTintList = android.content.res.ColorStateList.valueOf(theme.accentColor)
-            // 缩小 SeekBar 高度
-            layoutParams = LinearLayout.LayoutParams(-1, dp(24f))
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                    onSeekChanged(progress.toFloat(), fromUser)
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) { onSeekStop() }
-            })
-        }
-        root.addView(seekBar)
-
-        // --- 控制行：倍速 - / 播放 / 倍速 + ---
-        val controlRow = LinearLayout(context).apply {
+        val progressRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2f), 0, 0)
+            setPadding(0, dp(2f), 0, dp(2f))
         }
+        val seekBar = SeekBar(context).apply {
+            max = if (theme.totalDurationMs > 0L) theme.totalDurationMs.toInt().coerceAtLeast(1) else 100
+            layoutParams = LinearLayout.LayoutParams(0, dp(22f), 1f).apply { rightMargin = dp(6f) }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    onSeekChanged(p, fromUser)
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    onSeekStop()
+                }
+            })
+        }
+        val tvTimeProgress = TextView(context).apply {
+            text = "0:00/${theme.durationText}"
+            setTextColor(theme.textSoftColor)
+            textSize = 10f
+            setSingleLine(true)
+        }
+        progressRow.addView(seekBar)
+        progressRow.addView(tvTimeProgress)
+        layout.addView(progressRow)
 
-        fun roundBtn(text: String, bg: GradientDrawable? = null, textColor: Int = theme.textMainColor): Button {
-            return Button(context).apply {
-                this.text = text
-                textSize = 11.5f // 缩小按钮字号
-                setTextColor(textColor)
-                isAllCaps = false
-                // 缩小按钮内边距
-                setPadding(dp(10f), dp(2f), dp(10f), dp(2f))
-                minHeight = 0
-                minWidth = 0
-                if (bg != null) background = bg
-                else background = shapeDrawable(Color.parseColor("#331E293B"), cornerRadiusDp = 8f,
-                    strokeWidthDp = 1f, strokeColor = Color.parseColor("#33FFFFFF"))
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(34f)).apply { topMargin = dp(4f) }
+        }
+        val btnPlayPause = Button(context).apply {
+            text = "▶"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            background = theme.playBg
+            setOnClickListener {
+                it.animate().scaleX(0.9f).scaleY(0.9f).setDuration(70).withEndAction {
+                    it.animate().scaleX(1f).scaleY(1f)
+                        .setInterpolator(OvershootInterpolator(1.6f)).setDuration(120).start()
+                }.start()
+                onTogglePlay()
+            }
+            layoutParams = LinearLayout.LayoutParams(0, -1, 0.9f)
+        }
+        row.addView(btnPlayPause)
+
+        fun speedStepBtn(symbol: String, delta: Float): TextView = TextView(context).apply {
+            text = symbol
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#E2E8F0"))
+            gravity = Gravity.CENTER
+            background = shapeDrawable(
+                fillColor = Color.parseColor("#2E38BDF8"),
+                cornerRadiusDp = 6f,
+                strokeWidthDp = 1f,
+                strokeColor = Color.parseColor("#447DD3FC")
+            )
+            setOnClickListener { v ->
+                v.animate().scaleX(0.86f).scaleY(0.86f).setDuration(65).withEndAction {
+                    v.animate().scaleX(1f).scaleY(1f)
+                        .setInterpolator(OvershootInterpolator(1.6f)).setDuration(110).start()
+                }.start()
+                onSpeedStep(delta)
             }
         }
 
-        val btnSpeedDown = roundBtn("−0.1x", textColor = theme.textSoftColor).apply {
-            setOnClickListener { onSpeedStep(-0.1f) }
+        val speed = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3f), dp(2f), dp(3f), dp(2f))
+            background = shapeDrawable(
+                fillColor = Color.parseColor("#55090D16"),
+                cornerRadiusDp = 8f,
+                strokeWidthDp = 1f,
+                strokeColor = Color.parseColor("#2BFFFFFF")
+            )
+            layoutParams = LinearLayout.LayoutParams(0, -1, 1.75f).apply {
+                leftMargin = dp(8f)
+                rightMargin = dp(8f)
+            }
         }
-        val tvSpeed = TextView(context).apply {
-            text = theme.speedText
-            textSize = 11f
-            gravity = Gravity.CENTER
-            setTextColor(theme.accentColor)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        }
-        val btnPlayPause = roundBtn("▶", theme.playBg, Color.WHITE).apply {
+        val tvSpeed = marqueeText(
+            text = theme.speedText,
+            textColor = theme.accentColor,
+            textSizeSp = 12f,
+            bold = true,
+            gravity = Gravity.CENTER,
+            pad = intArrayOf(dp(2f), 0, dp(2f), 0)
+        )
+        speed.addView(speedStepBtn("−", -0.1f), LinearLayout.LayoutParams(dp(28f), -1))
+        speed.addView(tvSpeed, LinearLayout.LayoutParams(0, -2, 1f))
+        speed.addView(speedStepBtn("+", 0.1f), LinearLayout.LayoutParams(dp(28f), -1))
+        row.addView(speed)
+
+        row.addView(Button(context).apply {
+            text = "✕"
             textSize = 13f
-            setPadding(dp(14f), dp(2f), dp(14f), dp(2f))
-            setOnClickListener { onTogglePlay() }
-        }
-        val btnSpeedUp = roundBtn("+0.1x", textColor = theme.textSoftColor).apply {
-            setOnClickListener { onSpeedStep(0.1f) }
-        }
+            setTextColor(Color.WHITE)
+            background = theme.pauseBg
+            setOnClickListener { 
+                it.animate().scaleX(0.9f).scaleY(0.9f).setDuration(70).withEndAction {
+                    it.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    onClosePlayer() 
+                }.start()
+            }
+            layoutParams = LinearLayout.LayoutParams(0, -1, 0.6f)
+        })
+        layout.addView(row)
 
-        controlRow.addView(btnSpeedDown)
-        controlRow.addView(Space(context).apply { layoutParams = LinearLayout.LayoutParams(dp(4f), 1) })
-        controlRow.addView(btnPlayPause)
-        controlRow.addView(Space(context).apply { layoutParams = LinearLayout.LayoutParams(dp(4f), 1) })
-        controlRow.addView(btnSpeedUp)
-        controlRow.addView(tvSpeed)
-        root.addView(controlRow)
-
-        playAppearAnimation(root)
-        return PlayerViews(root, tvStatus, tvNoteProgress, tvTimeProgress, seekBar, btnPlayPause, tvSpeed)
+        playAppearAnimation(layout)
+        return PlayerViews(layout, tvStatus, tvNoteProgress, tvTimeProgress, seekBar, btnPlayPause, tvSpeed)
     }
 }
