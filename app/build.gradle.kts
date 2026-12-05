@@ -11,8 +11,8 @@ android {
         applicationId = "com.skymusic"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20
-        versionName = "0.2.0"
+        versionCode = 22
+        versionName = "0.2.2"
     }
 
     // ★ Java 与 Kotlin 统一使用 JDK 17 编译，彻底解决 JVM target 不一致问题

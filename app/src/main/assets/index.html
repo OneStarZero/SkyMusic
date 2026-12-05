@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#0B1120">
-    <title>SkyMusic 0.2.0</title>
+    <title>SkyMusic 0.2.2</title>
     
     <link rel="stylesheet" href="./css/style.css">
     <link rel="stylesheet" href="./css/loading.css">
@@ -19,7 +19,7 @@
 
     <div class="loader-container">
         <div class="core-glow"></div>
-        <h2 class="loading-title">SkyMusic 0.2.0</h2>
+        <h2 class="loading-title">SkyMusic 0.2.2</h2>
         <div class="loading-status" id="loadStatus">正在初始化核心模块...</div>
         <div class="progress-track">
             <div class="progress-fill" id="loadProgressBar"></div>
@@ -51,7 +51,7 @@
 
     <header class="app-header">
         <h1>光遇 MIDI <span>✦OneStar</span></h1>
-        <p class="subtitle">愿星光指引你，SkyMusic 0.2.0</p>
+        <p class="subtitle">愿星光指引你，SkyMusic 0.2.2</p>
     </header>
 
     <div id="viewMidi">
@@ -177,7 +177,7 @@
         <div class="setting-item" id="set-version-card" style="cursor:pointer;">
             <div class="setting-item-left">
                 <span class="setting-icon">ⓘ</span>
-                <div class="setting-text">当前版本<small>SkyMusic 0.2.0</small></div>
+                <div class="setting-text">当前版本<small>SkyMusic 0.2.2</small></div>
             </div>
             <span class="setting-action">点击检测</span>
         </div>
@@ -272,14 +272,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 const data = await res.json();
                 const latestVersion = data.tag_name;
                 const downloadUrl = data.html_url;
-                const currentVersion = "0.2.0"; 
+                const currentVersion = "0.2.2"; 
 
                 if (latestVersion && latestVersion.replace(/^v/, '') !== currentVersion) {
                     if (confirm(`🎉 发现新版本：${latestVersion}\n\n是否前往 GitHub 下载更新？`)) {
                         openLink(downloadUrl);
                     }
                 } else {
-                    alert("✨ 当前已是最新版本 (0.2.0)");
+                    alert("✨ 当前已是最新版本 (0.2.2)");
                 }
             } catch (err) {
                 console.error(err);

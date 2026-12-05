@@ -2,6 +2,7 @@ package com.skymusic
 
 import android.content.res.Configuration
 import android.content.res.Resources
+import java.util.ArrayList
 
 /**
  * 专门负责：根据屏幕分辨率，计算光遇 15 键 / 9 键的绝对精准坐标
