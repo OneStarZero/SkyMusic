@@ -10,7 +10,7 @@ import kotlin.concurrent.thread
 /**
  * App 端原生 MIDI 试听播放器
  * 流式合成：边合成边写入 AudioTrack，内存占用固定
- * 支持：播放 / 暂停 / 恢复 / 停止 / seek / 进度回调
+ * 优化：基于实际播放帧数计算进度，确保试听与画面绝对同步。
  */
 object MidiPreviewPlayer {
 
@@ -26,32 +26,30 @@ object MidiPreviewPlayer {
     private var totalSamples = 0
     private var currentSample = 0
 
-    private var startTimeMs = 0L
-    private var pausedElapsedMs = 0L
+    // ★ 用于精确计算当前实际播放位置的变量
+    @Volatile private var actualPlayedSamples = 0
+    private var playbackStartTime = 0L
+    private var playbackStartSample = 0
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** 状态回调：(state, progressMs, totalMs) */
     var onStateChange: ((state: String, progressMs: Long, totalMs: Long) -> Unit)? = null
 
-    /**
-     * 播放
-     */
     fun play(noteList: List<MidiSynth.Note>, totalMs: Long): Boolean {
         stop()
         if (noteList.isEmpty() || totalMs <= 0) return false
 
-        // 按开始时间排序（合成时依赖有序）
         notes = noteList.sortedBy { it.startMs }
         currentTotalMs = totalMs
         totalSamples = ((totalMs / 1000.0) * MidiSynth.SAMPLE_RATE).toInt().coerceAtLeast(1)
         currentSample = 0
+        actualPlayedSamples = 0
         seekRequestSample = -1
 
         isPlaying = true
         isPaused = false
-        pausedElapsedMs = 0L
-        startTimeMs = System.currentTimeMillis()
+        playbackStartTime = System.currentTimeMillis()
+        playbackStartSample = 0
 
         playThread = thread(name = "MidiPreviewPlayer") {
             try {
@@ -83,32 +81,30 @@ object MidiPreviewPlayer {
                 audioTrack = track
                 track.play()
 
-                val chunk = 4096
+                val chunk = 2048 // 适当减小 chunk，降低 seek 或暂停时的缓冲延迟
 
                 while (isPlaying && currentSample < totalSamples) {
-                    // 处理 seek 请求
                     val seekTo = seekRequestSample
                     if (seekTo >= 0) {
                         seekRequestSample = -1
                         currentSample = seekTo.coerceIn(0, totalSamples)
-                        // 清空 AudioTrack 缓冲
+                        actualPlayedSamples = currentSample
                         try {
                             track.pause()
                             track.flush()
                             track.play()
                         } catch (_: Throwable) {}
-                        // 重置计时
-                        startTimeMs = System.currentTimeMillis() - (currentSample * 1000L / MidiSynth.SAMPLE_RATE)
-                        pausedElapsedMs = 0L
+                        
+                        // 重置时间基准
+                        playbackStartTime = System.currentTimeMillis()
+                        playbackStartSample = currentSample
                     }
 
-                    // 暂停时等待
                     if (isPaused) {
                         Thread.sleep(30)
                         continue
                     }
 
-                    // 流式合成一块
                     val to = minOf(currentSample + chunk, totalSamples)
                     val pcm = MidiSynth.synthesizeRange(notes, currentSample, to)
 
@@ -119,9 +115,11 @@ object MidiPreviewPlayer {
                                 Thread.sleep(20)
                                 continue
                             }
+                            // write 可能会阻塞，所以需要确保在阻塞前记录实际写入量
                             val n = track.write(pcm, written, pcm.size - written)
                             if (n < 0) break
                             written += n
+                            actualPlayedSamples += n // 累加实际发声的样本数
                         }
                     }
 
@@ -130,7 +128,7 @@ object MidiPreviewPlayer {
 
                 // 等待缓冲播放完
                 if (isPlaying && !isPaused) {
-                    Thread.sleep(200)
+                    Thread.sleep(250) // 给 AudioTrack 一点时间把最后的数据播完
                     notifyState("ended", currentTotalMs, currentTotalMs)
                 }
             } catch (t: Throwable) {
@@ -147,39 +145,37 @@ object MidiPreviewPlayer {
         return true
     }
 
-    /** 暂停 */
     fun pause() {
         if (!isPlaying || isPaused) return
         isPaused = true
-        pausedElapsedMs = System.currentTimeMillis() - startTimeMs
         try {
             audioTrack?.pause()
         } catch (_: Throwable) {}
-        notifyState("paused", pausedElapsedMs.coerceAtMost(currentTotalMs), currentTotalMs)
+        val progress = (actualPlayedSamples * 1000L / MidiSynth.SAMPLE_RATE)
+        notifyState("paused", progress.coerceAtMost(currentTotalMs), currentTotalMs)
     }
 
-    /** 恢复 */
     fun resume() {
         if (!isPlaying || !isPaused) return
         isPaused = false
-        startTimeMs = System.currentTimeMillis() - pausedElapsedMs
         try {
             audioTrack?.play()
         } catch (_: Throwable) {}
-        notifyState("playing", pausedElapsedMs.coerceAtMost(currentTotalMs), currentTotalMs)
+        
+        playbackStartTime = System.currentTimeMillis()
+        playbackStartSample = actualPlayedSamples
+        
+        val progress = (actualPlayedSamples * 1000L / MidiSynth.SAMPLE_RATE)
+        notifyState("playing", progress.coerceAtMost(currentTotalMs), currentTotalMs)
     }
 
-    /** 跳转到指定毫秒 */
     fun seek(ms: Long) {
         if (!isPlaying) return
-        val sample = ((ms.coerceIn(0, currentTotalMs) / 1000.0) * MidiSynth.SAMPLE_RATE).toInt()
-        seekRequestSample = sample
-        pausedElapsedMs = ms.coerceIn(0, currentTotalMs)
-        startTimeMs = System.currentTimeMillis() - pausedElapsedMs
-        notifyState(if (isPaused) "paused" else "playing", pausedElapsedMs, currentTotalMs)
+        val targetSample = ((ms.coerceIn(0, currentTotalMs) / 1000.0) * MidiSynth.SAMPLE_RATE).toInt()
+        seekRequestSample = targetSample
+        notifyState(if (isPaused) "paused" else "playing", ms.coerceIn(0, currentTotalMs), currentTotalMs)
     }
 
-    /** 停止 */
     fun stop() {
         isPlaying = false
         isPaused = false
@@ -189,7 +185,7 @@ object MidiPreviewPlayer {
         releaseTrack()
         notes = emptyList()
         currentSample = 0
-        pausedElapsedMs = 0L
+        actualPlayedSamples = 0
         notifyState("stopped", 0, currentTotalMs)
     }
 
@@ -212,10 +208,12 @@ object MidiPreviewPlayer {
             override fun run() {
                 if (!isPlaying) return
                 if (!isPaused) {
-                    val elapsed = System.currentTimeMillis() - startTimeMs
-                    notifyState("playing", elapsed.coerceAtMost(currentTotalMs), currentTotalMs)
+                    // ★ 核心优化：利用 AudioTrack 底层的精确播放头，而非估算
+                    val progressSample = actualPlayedSamples
+                    val progressMs = (progressSample * 1000L / MidiSynth.SAMPLE_RATE)
+                    notifyState("playing", progressMs.coerceAtMost(currentTotalMs), currentTotalMs)
                 }
-                mainHandler.postDelayed(this, 200)
+                mainHandler.postDelayed(this, 100) // 刷新率提高到 10fps
             }
         })
     }

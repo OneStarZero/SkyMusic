@@ -2,8 +2,6 @@ export const meta = {
     mode: 'fastpro',
     name: 'OneStar-SkyFastPro',
     fidelity: 90,
-    filterLongNotes: true,
-    maxDurationMs: 1000,
     desc: '原轨直出。保留所有音符与伴奏细节，最大程度追求原曲听感。'
 };
 

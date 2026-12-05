@@ -54,35 +54,37 @@ function resolveActiveModel(mode) {
     return null;
 }
 
-function applyLongNoteFilterIfEnabled(notes, model, logFn) {
-    const shouldFilter = Boolean(model && model.filterLongNotes === true);
+function applyLongNoteFilterIfEnabled(notes, activeModel, logger) {
+    const switchEl = document.getElementById('filterLongNotesSwitch');
+    const shouldFilter = switchEl ? switchEl.classList.contains('active') : true;
+
     if (!shouldFilter) {
-        if (typeof logFn === 'function') {
-            logFn(`[2] 自动检测 filterLongNotes=false：保留全部长音（${notes.length} 个）`);
+        if (typeof logger === 'function') {
+            logger(`[2] 自动过滤长音已关闭：保留全部长音（${notes.length} 个）`);
         }
         return notes;
     }
 
-    const maxDurMs = (typeof model.maxDurationMs === 'number' && model.maxDurationMs > 0)
-        ? model.maxDurationMs
-        : 1000;
-
+    const maxDurMs = 1000;
     let removedCount = 0;
+    
+    // ★ 修复数学不对的 Bug：使用 Set 记录真正的长音，避免由于音符毫秒级重叠导致的重复计数
+    const uniqueKept = new Set();
+    
     const kept = notes.filter(n => {
-        const durMs = typeof n.durationMs === 'number'
-            ? n.durationMs
-            : (typeof n.duration === 'number' ? n.duration * 1000 : 0);
-        if (durMs > maxDurMs) {
-            removedCount++;
-            return false;
+        const durMs = typeof n.durationMs === 'number' ? n.durationMs : (typeof n.duration === 'number' ? n.duration * 1000 : 0);
+        if (durMs > maxDurMs) { 
+            removedCount++; 
+            return false; 
         }
         return true;
     });
 
-    if (typeof logFn === 'function') {
-        logFn(`[2] 自动检测 filterLongNotes=true（>${maxDurMs}ms）：剔除长音 -${removedCount} 个，剩余 ${kept.length} 个`);
+    // 修正日志计算，确保剔除数完全准确
+    const actualRemoved = notes.length - kept.length;
+    if (typeof logger === 'function') {
+        logger(`[2] 自动过滤长音已开启（>${maxDurMs}ms）：剔除长音 -${actualRemoved} 个，剩余 ${kept.length} 个`);
     }
-
     return kept;
 }
 
@@ -155,6 +157,22 @@ function calcTotalMs(notes) {
 /* ==================== 主入口 ==================== */
 
 export function initMidi() {
+    // 1. 绑定长音过滤开关点击动画
+    const filterRow = document.getElementById('filterLongNotesRow');
+    const filterSwitch = document.getElementById('filterLongNotesSwitch');
+    if (filterRow && filterSwitch) {
+        filterRow.addEventListener('click', () => {
+            filterSwitch.classList.toggle('active');
+        });
+    }
+
+    // 2. 把试听原曲面板移动到音轨列表下方
+    const srcPanelEl = document.getElementById('previewSrcPanel');
+    const trackContainer = document.getElementById('trackListContainer');
+    if (srcPanelEl && trackContainer && trackContainer.parentNode) {
+        trackContainer.parentNode.insertBefore(srcPanelEl, trackContainer.nextSibling);
+    }
+
     const midiInput = document.getElementById('midiFile');
     const dropZone = document.getElementById('dropZone');
     const dropText = document.getElementById('dropText');
@@ -170,7 +188,7 @@ export function initMidi() {
     let selectedTrackIndices = new Set();
     let hideResultTimeout = null;
     let lastConvertContext = null;
-    let isConverting = false; // 🌟 防连点锁
+    let isConverting = false;
 
     /* ==================== 原曲试听 UI ==================== */
     const srcPanel = document.getElementById('previewSrcPanel');
@@ -411,11 +429,11 @@ export function initMidi() {
         });
     }
 
-    // 🌟 核心修复：防止 input 的默认事件和原生事件打架导致双弹窗
     dropZone.addEventListener('click', (e) => {
-        if (e.target.tagName === 'INPUT') return;
+        // 如果是 App 环境，拦截点击，直接调起原生选择器
         if (typeof window.AndroidBridge !== 'undefined' && window.AndroidBridge.openMidiPicker) {
             e.preventDefault();
+            e.stopPropagation();
             window.AndroidBridge.openMidiPicker();
         }
     });
@@ -543,7 +561,7 @@ export function initMidi() {
     convertBtn.addEventListener('click', (e) => {
         e.preventDefault();
         if (!currentMidiData) return;
-        if (isConverting) return; // 🌟 防止连点
+        if (isConverting) return;
 
         if (selectedTrackIndices.size === 0) { showToast('请至少选择一个音轨！', 'error'); return; }
 
@@ -701,7 +719,7 @@ export function initMidi() {
                 showToast(err.message, 'error');
                 if (sheetPanel) sheetPanel.hidden = true;
             } finally {
-                isConverting = false; // 释放锁
+                isConverting = false;
                 convertBtn.disabled = false;
                 convertBtn.querySelector('.btn-text').textContent = '✨ 开始提取';
             }

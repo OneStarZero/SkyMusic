@@ -2,8 +2,6 @@ export const meta = {
     mode: 'pro',
     name: 'OneStar-SkyPro',
     fidelity: 75,
-    filterLongNotes: true,
-    maxDurationMs: 1000,
     desc: '全景还原。提取主旋律，智能拆分和弦为琶音，保留丰富听感。'
 };
 

@@ -82,8 +82,16 @@
                 <div class="input-group"><label>原曲作者</label><input type="text" id="authorInput" placeholder="未知作者"></div>
                 <div class="input-group"><label>改编者 / 谱师</label><input type="text" id="transcriberInput" value="_OneStar"></div>
             </div>
-            <div class="section-title section-gap"><span class="icon">◎</span> 提取模式</div>
+            <div class="section-title section-gap"><span class="icon">φ</span> 提取模式</div>
             <div id="modelContainer" class="model-grid"></div>
+
+            <!-- ★ 统一风格的长音过滤开关 -->
+            <div class="filter-switch-row" id="filterLongNotesRow">
+                <span class="filter-label">自动过滤长音 (>1000ms)</span>
+                <div class="filter-toggle active" id="filterLongNotesSwitch">
+                    <div class="filter-toggle-handle"></div>
+                </div>
+            </div>
             <button id="convertBtn" class="primary-btn"><span class="btn-text">✦ 开始提取</span></button>
             <div id="status">准备就绪</div>
         </div>

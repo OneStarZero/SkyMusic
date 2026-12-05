@@ -169,6 +169,33 @@ class MainActivity : AppCompatActivity() {
     private fun safeColor(hex: String, fallback: String): Int = try { Color.parseColor(hex) } catch (_: Exception) { Color.parseColor(fallback) }
 
     inner class WebAppInterface {
+            // ★ 检测悬浮窗权限
+        @JavascriptInterface
+        fun checkOverlayPermission(): Boolean {
+            return hasOverlayPermission()
+        }
+
+        // ★ 检测无障碍服务
+        @JavascriptInterface
+        fun checkAccessibilityPermission(): Boolean {
+            return SkyAccessibilityService.instance != null
+        }
+
+        // ★ 启动悬浮窗（直接拉起后台服务）
+        @JavascriptInterface
+        fun startFloatingWindow() = runOnUiThread {
+            try {
+                val intent = Intent(this@MainActivity, FloatingWindowService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(intent)
+                } else {
+                    startService(intent)
+                }
+                Toast.makeText(this@MainActivity, "悬浮窗已启动", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "启动失败: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
         @JavascriptInterface
         fun startPlay(jsonString: String) = runOnUiThread { handleSendApp(jsonString) }
 

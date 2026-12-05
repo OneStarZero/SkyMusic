@@ -5,7 +5,7 @@ const DEFAULT_MODEL_SOURCES = [
     { file: '../OneStarModels_MIDI/OneStar-SkyBalance.js',  fallbackMode: 'balance' },
     { file: '../OneStarModels_MIDI/OneStar-SkyFastPro.js',  fallbackMode: 'fastpro' },
     { file: '../OneStarModels_MIDI/OneStar-SkyPro.js',      fallbackMode: 'pro' },
-    { file: '../OneStarModels_MIDI/OneStar-SkyFast.js',     fallbackMode: 'fast' }
+    { file: '../OneStarModels_MIDI/OneStar-SkyTop.js',      fallbackMode: 'skyTop' } 
 ];
 
 /** 兜底元数据（仅当模型文件加载失败时使用） */

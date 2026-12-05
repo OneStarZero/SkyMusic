@@ -8,8 +8,6 @@ export const meta = {
     name: 'OneStar-SkyBalance',
     shortName: 'SkyBalance',
     fidelity: 88,
-    filterLongNotes: false,
-    maxDurationMs: 0,
     mergeChordWindowMs: 0,
     desc: '平衡主旋律与伴奏。保留全部长音，按音高分层处理，追求连贯自然。'
 };

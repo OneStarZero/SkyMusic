@@ -693,25 +693,67 @@ class FloatingWindowService : Service() {
     private fun startPlayback() {
         if (songData.isEmpty() || currentIndex >= songData.size) return
         isPlaying = true
-        playRunnable = object : Runnable {
-            override fun run() {
-                if (!isPlaying || currentIndex >= songData.size) { resetPlayState(); return }
-                val t0 = songData[currentIndex].first
-                val pts = mutableListOf<Pair<Float, Float>>()
-                while (currentIndex < songData.size && songData[currentIndex].first - t0 <= clickToleranceMs) {
-                    val p = keyPositions.getOrNull(songData[currentIndex].second)
-                    if (p != null && p.first != -1f) pts.add(p)
-                    currentIndex++
+        
+        val startTime = SystemClock.uptimeMillis()
+        val startIndex = currentIndex
+        
+        // 使用纯后台线程，彻底摆脱 Handler 的阻塞
+        val playThread = Thread {
+            var idx = startIndex
+            var lastPlayedTime = -1L
+            
+            while (isPlaying && idx < songData.size) {
+                val note = songData[idx]
+                val targetTime = startTime + note.first
+                val currentTime = SystemClock.uptimeMillis()
+                
+                if (currentTime < targetTime) {
+                    // 高精度等待，确保音符严格按照时间点触发
+                    if (targetTime - currentTime > 5) {
+                        try { Thread.sleep(targetTime - currentTime - 2) } catch (e: InterruptedException) { break }
+                    }
+                    continue
                 }
-                if (pts.isNotEmpty()) SkyAccessibilityService.instance?.clickPoints(pts)
-                updatePlayerUI()
-                if (currentIndex < songData.size) {
-                    val wait = songData[currentIndex].first - t0
-                    handler.postDelayed(this, maxOf((wait / currentSpeed).toLong(), 1L))
-                } else resetPlayState()
+                
+                // 收集同一时间点的音符（和弦）
+                val currentT = note.first
+                if (currentT != lastPlayedTime) {
+                    lastPlayedTime = currentT
+                    val pts = mutableListOf<Pair<Float, Float>>()
+                    
+                    // 向后遍历属于同一时间点的音符
+                    var sameTimeIdx = idx
+                    while (sameTimeIdx < songData.size && songData[sameTimeIdx].first == currentT) {
+                        val p = keyPositions.getOrNull(songData[sameTimeIdx].second)
+                        if (p != null && p.first != -1f) {
+                            pts.add(p)
+                        }
+                        sameTimeIdx++
+                    }
+                    
+                    if (pts.isNotEmpty()) {
+                        // ★ 调用无障碍服务进行绝对精准的点击
+                        SkyAccessibilityService.instance?.clickPoints(pts)
+                    }
+                    idx = sameTimeIdx
+                } else {
+                    idx++
+                }
+                
+                // 更新当前索引与 UI
+                currentIndex = idx
+                if (currentIndex % 10 == 0 || currentIndex >= songData.size) {
+                    handler.post { updatePlayerUI() }
+                }
+            }
+            
+            // 播放结束
+            if (isPlaying) {
+                handler.post { resetPlayState() }
             }
         }
-        handler.post(playRunnable!!)
+        
+        playThread.start()
     }
 
     private fun resetPlayState() {
@@ -751,8 +793,6 @@ class FloatingWindowService : Service() {
         if (!this::floatView.isInitialized) return
         floatView.visibility = View.GONE; floatView.removeAllViews()
 
-        val dm = resources.displayMetrics
-        val screenW = dm.widthPixels; val screenH = dm.heightPixels
         val prefs = getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE)
         autoLayoutEnabled = prefs.getBoolean("auto_key_layout", true)
 
@@ -761,31 +801,20 @@ class FloatingWindowService : Service() {
         calibrationBtnContainer?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationBtnContainer = null
 
-        // ★ 根据模式动态计算精准间距
-        // 15键 5列 3行；9键 3列 3行
-        val cols = if (mode == 15) 5 else 3
-        val rows = 3
-        
-        // 屏幕宽度的 85% 用来做网格宽度
-        val gridWidth = screenW * 0.85f 
-        val stepX = gridWidth / cols
-        val stepY = stepX * 0.85f // 保持一定的宽高比
+        // ★ 调用我们拆分出来的精准计算器
+        val layoutInfo = KeyLayoutCalculator.getLayout(mode, resources)
+        val stepX = layoutInfo.stepX
+        val stepY = layoutInfo.stepY
 
         loadKeyPositions(mode)
 
+        // 如果从来没校准过（或数据丢失），直接使用计算器给的最优坐标
         if (keyPositions.isEmpty() || keyPositions[0].first < 0f) {
-            // 计算基准中心点
-            val baseX = (screenW - (cols - 1) * stepX) / 2f
-            val baseY = (screenH - (rows - 1) * stepY) / 2f - (screenH * 0.1f)
-            
             keyPositions.clear()
-            for (i in 0 until mode) {
-                val col = i % cols
-                val row = i / cols
-                keyPositions.add(Pair(baseX + col * stepX, baseY + row * stepY))
-            }
+            keyPositions.addAll(layoutInfo.positions)
         }
 
+        val cols = if (mode == 15) 5 else 3
         val dotSize = (42 * density).toInt(); val half = dotSize / 2
 
         for (i in 0 until mode) {
@@ -814,6 +843,7 @@ class FloatingWindowService : Service() {
                                 for (j in 1 until mode) {
                                     val col = j % cols
                                     val row = j / cols
+                                    // ★ 直接使用计算器提供的完美步长
                                     val nx = cx + col * stepX
                                     val ny = cy + row * stepY
                                     keyPositions[j] = Pair(nx, ny)
@@ -831,18 +861,33 @@ class FloatingWindowService : Service() {
             windowManager.addView(dot, lp); calibrationViews.add(dot)
         }
 
+        // ================= 底部按钮容器 =================
         calibrationBtnContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
         }
 
-        val btnSave = Button(this).apply { text = "✔ 保存"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); background = GradientDrawable().apply { setColor(Color.parseColor("#34D399")); cornerRadius = 8f }; setOnClickListener {
-            saveKeyPositions(mode); keyMode = mode; prefs.edit().putInt("key_mode", mode).apply(); exitCalibration(); Toast.makeText(this@FloatingWindowService, "已保存", Toast.LENGTH_SHORT).show()
-        } }
-        val btnCancel = Button(this).apply { text = "✖ 取消"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); background = GradientDrawable().apply { setColor(Color.parseColor("#F87171")); cornerRadius = 8f }; setOnClickListener { loadKeyPositions(); exitCalibration() } }
-        calibrationToggleBtn = Button(this).apply { text = if (autoLayoutEnabled) "自动对齐: 开" else "自动对齐: 关"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); background = GradientDrawable().apply { setColor(if (autoLayoutEnabled) Color.parseColor("#38BDF8") else Color.parseColor("#64748B")); cornerRadius = 8f }; setOnClickListener {
-            autoLayoutEnabled = !autoLayoutEnabled; prefs.edit().putBoolean("auto_key_layout", autoLayoutEnabled).apply(); text = if (autoLayoutEnabled) "自动对齐: 开" else "自动对齐: 关"; background = GradientDrawable().apply { setColor(if (autoLayoutEnabled) Color.parseColor("#38BDF8") else Color.parseColor("#64748B")); cornerRadius = 8f }
-        } }
+        val btnSave = Button(this).apply { 
+            text = "✔ 保存"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); 
+            background = GradientDrawable().apply { setColor(Color.parseColor("#34D399")); cornerRadius = 8f }; 
+            setOnClickListener {
+                saveKeyPositions(mode); keyMode = mode; prefs.edit().putInt("key_mode", mode).apply(); exitCalibration(); Toast.makeText(this@FloatingWindowService, "已保存", Toast.LENGTH_SHORT).show()
+            } 
+        }
+        val btnCancel = Button(this).apply { 
+            text = "✖ 取消"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); 
+            background = GradientDrawable().apply { setColor(Color.parseColor("#F87171")); cornerRadius = 8f }; 
+            setOnClickListener { loadKeyPositions(); exitCalibration() } 
+        }
+        calibrationToggleBtn = Button(this).apply { 
+            text = if (autoLayoutEnabled) "自动对齐: 开" else "自动对齐: 关"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); 
+            background = GradientDrawable().apply { setColor(if (autoLayoutEnabled) Color.parseColor("#38BDF8") else Color.parseColor("#64748B")); cornerRadius = 8f }; 
+            setOnClickListener {
+                autoLayoutEnabled = !autoLayoutEnabled; prefs.edit().putBoolean("auto_key_layout", autoLayoutEnabled).apply(); 
+                text = if (autoLayoutEnabled) "自动对齐: 开" else "自动对齐: 关"; 
+                background = GradientDrawable().apply { setColor(if (autoLayoutEnabled) Color.parseColor("#38BDF8") else Color.parseColor("#64748B")); cornerRadius = 8f }
+            } 
+        }
 
         calibrationBtnContainer?.addView(btnSave)
         calibrationBtnContainer?.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams((10 * density).toInt(), 1) })

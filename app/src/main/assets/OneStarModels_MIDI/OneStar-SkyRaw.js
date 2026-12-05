@@ -2,8 +2,6 @@ export const meta = {
     mode: 'raw',
     name: 'OneStar-SkyRaw',
     fidelity: 100,
-    filterLongNotes: false,
-    maxDurationMs: 1000,
     mergeChordWindowMs: 0,
     desc: '一比一原样复刻。不做任何过滤、量化、拆分、合并或时间调整。'
 };
