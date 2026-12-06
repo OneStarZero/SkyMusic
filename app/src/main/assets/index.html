@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#0B1120">
-    <title>SkyMusic 0.2.2</title>
+    <title>SkyMusic</title>
     
     <link rel="stylesheet" href="./css/style.css">
     <link rel="stylesheet" href="./css/loading.css">
@@ -19,7 +19,8 @@
 
     <div class="loader-container">
         <div class="core-glow"></div>
-        <h2 class="loading-title">SkyMusic 0.2.2</h2>
+        <!-- ★ 动态版本号 占位 -->
+        <h2 class="loading-title">SkyMusic <span id="app-version-loading">v...</span></h2>
         <div class="loading-status" id="loadStatus">正在初始化核心模块...</div>
         <div class="progress-track">
             <div class="progress-fill" id="loadProgressBar"></div>
@@ -39,7 +40,6 @@
 <div class="content-wrapper">
     <div id="toast-container"></div>
 
-    <!-- 右上角悬浮操作栏 -->
     <div style="position:fixed; top:20px; right:20px; z-index:9999; display:flex; gap:12px; align-items:center;">
         <button id="btn-refresh-bg" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:50%; width:44px; height:44px; display:flex; justify-content:center; align-items:center; cursor:pointer; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:#CBD5E1; font-size:22px; outline:none; transition:background 0.2s;">
             <span class="icon-rotate" style="display:inline-block; transition:transform 0.4s ease;">↻</span>
@@ -51,7 +51,8 @@
 
     <header class="app-header">
         <h1>光遇 MIDI <span>✦OneStar</span></h1>
-        <p class="subtitle">愿星光指引你，SkyMusic 0.2.2</p>
+        <!-- ★ 动态版本号 占位 -->
+        <p class="subtitle">愿星光指引你，SkyMusic <span id="app-version-subtitle">v...</span></p>
     </header>
 
     <div id="viewMidi">
@@ -138,11 +139,11 @@
                     <button id="btnSendApp" class="action-btn btn-send">发送至 App</button>
                     <button id="btnSaveLocal" class="action-btn btn-save">保存至本地</button>
                 </div>
-                <button id="btnGenerateImageApp" class="action-btn btn-image" data-role="sheet-image" style="display:none; margin-top:8px;">生成谱面图片</button>
+                <button id="btnGenerateImageApp" class="action-btn btn-image" data-role="sheet-image" style="display:none; margin-top:8px;">❖ 生成谱面图片</button>
                 <div id="browserActions" hidden>
                     <button id="btnDownload" class="action-btn btn-download">浏览器直接下载</button>
                 </div>
-                <button id="btnGenerateImageBrowser" class="action-btn btn-image" data-role="sheet-image" style="display:none; margin-top:8px;">生成谱面图片</button>
+                <button id="btnGenerateImageBrowser" class="action-btn btn-image" data-role="sheet-image" style="display:none; margin-top:8px;">❖ 生成谱面图片</button>
             </div>
         </div>
     </div>
@@ -173,11 +174,11 @@
         
         <div class="settings-section-title" style="margin-top: 16px;">应用信息</div>
         
-        <!-- 版本卡片 -->
+        <!-- ★ 动态版本号卡片 -->
         <div class="setting-item" id="set-version-card" style="cursor:pointer;">
             <div class="setting-item-left">
                 <span class="setting-icon">ⓘ</span>
-                <div class="setting-text">当前版本<small>SkyMusic 0.2.2</small></div>
+                <div class="setting-text">当前版本<small>SkyMusic <span id="app-version-settings">v...</span></small></div>
             </div>
             <span class="setting-action">点击检测</span>
         </div>
@@ -211,17 +212,47 @@
 
 <script>
 // ==========================================
-// 全局交互、设置与更新检测逻辑
+// ★ 动态版本号填充逻辑 (确保在 DOM 载入后运行)
 // ==========================================
+window.onAppVersionReady = function(version) {
+    window.APP_VERSION = version;
+    updateVersionUI();
+};
+
+function updateVersionUI() {
+    // 如果 Kotlin 还没来得及注入，先默认给个 placeholder
+    const v = window.APP_VERSION || "0.2.2"; 
+    const els = ['app-version-loading', 'app-version-subtitle', 'app-version-settings'];
+    els.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = `v${v}`;
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+    // ★ 主动向 App 获取版本号，如果获取不到，说明是在网页浏览器里直接打开的
+    if (typeof window.AndroidBridge !== 'undefined' && typeof window.AndroidBridge.getAppVersion === 'function') {
+        try {
+            window.APP_VERSION = window.AndroidBridge.getAppVersion();
+        } catch (e) {
+            window.APP_VERSION = "0.2.2"; // 兜底
+        }
+    } else {
+        window.APP_VERSION = "0.2.2"; // 纯浏览器兜底
+    }
+    
+    // 更新 UI 显示
+    updateVersionUI();
+
+    // ==========================================
+    // 全局交互逻辑
+    // ==========================================
     const btnSettings = document.getElementById('btn-settings');
     const settingsPage = document.getElementById('settings-page');
     const btnCloseSettings = document.getElementById('btn-close-settings');
     const btnRefreshBg = document.getElementById('btn-refresh-bg');
-
     const isBrowser = !window.AndroidBridge;
 
-    // 1. 刷新背景
     if (btnRefreshBg) {
         btnRefreshBg.addEventListener('click', (e) => {
             if (window.refreshRandomBackground) {
@@ -235,7 +266,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 2. 打开/关闭设置页
     if (btnSettings && settingsPage) {
         btnSettings.addEventListener('click', () => {
             settingsPage.style.display = 'flex';
@@ -250,7 +280,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 3. 权限相关的点击
     document.getElementById('set-overlay')?.addEventListener('click', () => {
         if (isBrowser) alert("🔒 该功能仅在 App 内可用，请下载并安装 SkyMusic App。");
         else if (window.AndroidBridge.openOverlaySettings) window.AndroidBridge.openOverlaySettings();
@@ -260,101 +289,26 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (window.AndroidBridge.openAccessibilitySettings) window.AndroidBridge.openAccessibilitySettings();
     });
 
-    // 4. 版本检测更新
+    // ★ 动态引入独立脚本进行版本检测
     const versionCard = document.getElementById('set-version-card');
     if (versionCard) {
         versionCard.addEventListener('click', async () => {
             const actionText = versionCard.querySelector('.setting-action');
-            if (actionText) actionText.textContent = "检测中...";
-            try {
-                const res = await fetch('https://api.github.com/repos/OneStarZero/SkyMusic/releases/latest');
-                if (!res.ok) throw new Error('网络请求失败');
-                const data = await res.json();
-                const latestVersion = data.tag_name;
-                const downloadUrl = data.html_url;
-                const currentVersion = "0.2.2"; 
-
-                if (latestVersion && latestVersion.replace(/^v/, '') !== currentVersion) {
-                    if (confirm(`🎉 发现新版本：${latestVersion}\n\n是否前往 GitHub 下载更新？`)) {
-                        openLink(downloadUrl);
-                    }
-                } else {
-                    alert("✨ 当前已是最新版本 (0.2.2)");
-                }
-            } catch (err) {
-                console.error(err);
-                alert("检测更新失败，请检查网络连接。");
-            } finally {
-                if (actionText) actionText.textContent = "点击检测";
-            }
+            const { checkForUpdates } = await import('./js/update-checker.js');
+            checkForUpdates((statusText) => {
+                if (actionText) actionText.textContent = statusText;
+            });
         });
     }
 
-    // 5. 项目地址卡片
     document.getElementById('set-github')?.addEventListener('click', () => {
-        openLink('https://github.com/OneStarZero/SkyMusic');
-    });
-
-    // 统一的打开链接逻辑
-    function openLink(url) {
         if (window.AndroidBridge && typeof window.AndroidBridge.openExternalUrl === 'function') {
-            window.AndroidBridge.openExternalUrl(url);
+            window.AndroidBridge.openExternalUrl('https://github.com/OneStarZero/SkyMusic');
         } else {
-            window.open(url, '_blank');
+            window.open('https://github.com/OneStarZero/SkyMusic', '_blank');
         }
-    }
+    });
 });
-
-// ==========================================
-// 全局错误捕获
-// ==========================================
-(function () {
-  var shown = {};
-  var lastErrTime = 0;
-  var errCount = 0;
-  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-  function showErrorBox(kind, message, detail) {
-    var key = kind + '|' + message;
-    if (shown[key]) return;
-    shown[key] = true;
-    var box = document.getElementById('__err_box');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = '__err_box';
-      box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#7F1D1D;color:#FEE2E2;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;padding:12px 14px;max-height:50vh;overflow:auto;border-bottom:2px solid #F87171;white-space:pre-wrap;word-break:break-all;';
-      document.body.appendChild(box);
-    }
-    var html = '';
-    html += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">';
-    html += '<span style="font-weight:700;font-size:13px;color:#FCA5A5;">' + esc(kind) + '</span>';
-    html += '<span id="__err_close" style="cursor:pointer;padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.12);font-size:11px;">关闭</span>';
-    html += '</div>';
-    html += '<div style="color:#FECACA;margin-bottom:6px;">' + esc(message) + '</div>';
-    if (detail) html += '<div style="color:#FCA5A5;font-size:11px;opacity:.85;">' + esc(detail) + '</div>';
-    box.innerHTML = html;
-    var closeBtn = document.getElementById('__err_close');
-    if (closeBtn) closeBtn.onclick = function () { box.remove(); delete shown[key]; };
-  }
-  window.addEventListener('error', function (e) {
-    if (e.target && e.target !== window && e.target.tagName) {
-      var tag = e.target.tagName.toLowerCase();
-      var src = e.target.src || e.target.href || '';
-      showErrorBox('资源加载失败', '<' + tag + '> ' + src, '请检查文件是否存在');
-      return;
-    }
-    var file = (e.filename || '').split('/').pop() || 'unknown';
-    var line = e.lineno || '?';
-    var col = e.colno || '?';
-    var msg = e.message || 'unknown error';
-    showErrorBox('脚本错误', msg, '文件: ' + file + '  行: ' + line + '  列: ' + col);
-  }, true);
-  window.addEventListener('unhandledrejection', function (e) {
-    var r = e.reason;
-    var msg = r && r.message ? r.message : String(r);
-    var stack = r && r.stack ? r.stack : '';
-    showErrorBox('未处理的 Promise 拒绝', msg, stack);
-  });
-})();
 </script>
 </body>
 </html>

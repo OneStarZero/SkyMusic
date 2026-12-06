@@ -98,6 +98,20 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 addJavascriptInterface(WebAppInterface(), "AndroidBridge")
+                                // ★ 新增：动态注入当前 App 版本号给 JS
+                val appVersion = try {
+                    packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+                } catch (e: Exception) { "0.0.0" }
+                
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        try { 
+                            pushBridgeStateToWeb() 
+                            // ★ 注入版本号
+                            view?.evaluateJavascript("window.APP_VERSION = '$appVersion'; if(window.onAppVersionReady) window.onAppVersionReady('$appVersion');", null)
+                        } catch (e: Exception) {}
+                    }
                 loadUrl("file:///android_asset/index.html")
             }
 
@@ -274,6 +288,15 @@ class MainActivity : AppCompatActivity() {
                 }.toString()
             } catch (e: Throwable) {
                 JSONObject().put("ok", false).put("error", e.message ?: "未知错误").toString()
+            }
+        }
+                // ★ 新增：允许网页主动获取当前 App 的版本号
+        @JavascriptInterface
+        fun getAppVersion(): String {
+            return try {
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+            } catch (e: Exception) {
+                "0.0.0"
             }
         }
 
