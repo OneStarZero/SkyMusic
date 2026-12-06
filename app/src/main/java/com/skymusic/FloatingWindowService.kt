@@ -44,6 +44,7 @@ import java.io.File
 import java.util.LinkedHashMap
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import android.os.SystemClock
 
 class FloatingWindowService : Service() {
 
