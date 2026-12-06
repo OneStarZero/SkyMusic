@@ -750,8 +750,7 @@ object SheetImageExporter {
     }
 
     // ============================ 防盗噪点 ============================
-
-       private fun drawAntiTheftNoise(c: Canvas, w: Float, h: Float, paint: Paint) {
+    private fun drawAntiTheftNoise(c: Canvas, w: Float, h: Float, paint: Paint) {
         val rnd = Random(20260101L)
         paint.style = Paint.Style.FILL
         paint.isAntiAlias = true
@@ -763,14 +762,14 @@ object SheetImageExporter {
             val x = rnd.nextFloat() * w
             val y = rnd.nextFloat() * h
 
-            // ★ 制造更隐蔽的颜色，随机亮度
-            val gray = rnd.nextInt(100, 255)
+            // ★ 制造更隐蔽的颜色，随机亮度 (修复了 nextInt 越界问题)
+            val gray = rnd.nextInt(156) + 100
             paint.color = when (i % 5) {
-                0 -> Color.WHITE
-                1 -> Color.BLACK
-                2 -> Color.RED
-                3 -> Color.BLUE
-                else -> Color.rgb(gray, gray, gray) // 随机灰阶，极难去除
+                0 -> android.graphics.Color.WHITE
+                1 -> android.graphics.Color.BLACK
+                2 -> android.graphics.Color.RED
+                3 -> android.graphics.Color.BLUE
+                else -> android.graphics.Color.rgb(gray, gray, gray)
             }
             
             // ★ 提高一点可见度，防止被当做纯背景色
@@ -785,7 +784,7 @@ object SheetImageExporter {
         paint.style = Paint.Style.FILL
         paint.typeface = Typeface.create(FONT_STACK, Typeface.BOLD)
         paint.textSize = 40f
-        paint.color = Color.WHITE
+        paint.color = android.graphics.Color.WHITE
         paint.alpha = 15 // 极淡的暗纹，只有仔细看才能发现
         paint.textAlign = Paint.Align.CENTER
         

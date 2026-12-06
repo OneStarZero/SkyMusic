@@ -44,7 +44,9 @@ import kotlin.concurrent.thread
 import kotlin.math.abs
 
 class FloatingWindowService : Service() {
-
+// 找到你 FloatingWindowService 顶部的成员变量声明区，添加：
+    private var lastUiUpdateMs = 0L
+    private var lastRenderedNoteIndex = -1 // ★ 加上这一行
     private lateinit var windowManager: WindowManager
     private lateinit var floatView: FrameLayout
     private lateinit var uiBuilder: FloatingWindowUiBuilder
