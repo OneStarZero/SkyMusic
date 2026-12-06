@@ -98,26 +98,65 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 addJavascriptInterface(WebAppInterface(), "AndroidBridge")
-                                // ★ 新增：动态注入当前 App 版本号给 JS
+
+                // ★ 动态注入当前 App 版本号给 JS
                 val appVersion = try {
                     packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
                 } catch (e: Exception) { "0.0.0" }
-                
+
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
                         try { 
-                            pushBridgeStateToWeb() 
-                            // ★ 注入版本号
+                            pushBridgeStateToWeb()
+                            // 注入版本号
                             view?.evaluateJavascript("window.APP_VERSION = '$appVersion'; if(window.onAppVersionReady) window.onAppVersionReady('$appVersion');", null)
                         } catch (e: Exception) {}
                     }
+                    // 拦截所有外部链接，强制交给系统浏览器
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val url = request?.url?.toString() ?: return false
+                        if (url.startsWith("http://") || url.startsWith("https://")) {
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                intent.addCategory(Intent.CATEGORY_BROWSABLE)
+                                startActivity(intent)
+                                return true // 拦截，不在 WebView 内加载
+                            } catch (e: Exception) {
+                                Log.e("MainActivity", "打开浏览器失败", e)
+                            }
+                        }
+                        return super.shouldOverrideUrlLoading(view, request)
+                    }
+                }
+
                 loadUrl("file:///android_asset/index.html")
-            }
 
             rootLayout.addView(webViewInstance, FrameLayout.LayoutParams(-1, -1))
             setContentView(rootLayout)
-            
+
+            // 1. 挂载悬浮工具栏
+            TopToolbarBuilder.buildAndAttach(
+                context = this,
+                rootLayout = rootLayout,
+                onRefreshBg = {
+                    // 调用 JS 的刷新背景方法
+                    webViewInstance?.evaluateJavascript("if (window.refreshRandomBackground) window.refreshRandomBackground();", null)
+                    Toast.makeText(this, "正在刷新星空背景", Toast.LENGTH_SHORT).show()
+                },
+                onStartFloat = {
+                    if (!hasOverlayPermission()) {
+                        Toast.makeText(this, "请先开启悬浮窗权限", Toast.LENGTH_SHORT).show()
+                        openOverlayPermissionSettings()
+                    } else {
+                        startFloatingServiceSafe()
+                        Toast.makeText(this, "悬浮球已启动", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )
+
+            // 2. 设置试听状态监听 (PreviewBridge)
             PreviewBridge.setOnStateChange { state, progressMs, totalMs ->
                 runOnUiThread {
                     try {

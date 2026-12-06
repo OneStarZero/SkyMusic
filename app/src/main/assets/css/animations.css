@@ -1,0 +1,79 @@
+/* 按钮点击狠狠压缩，松手猛烈回弹 */
+.primary-btn:active, .action-btn:active, .preview-btn:active, .top-perm-capsule:active {
+    transform: scale(0.88) !important;
+    transition: transform 0.1s ease;
+    filter: brightness(1.2);
+}
+
+/* 模型卡片 & 音轨卡片点击产生物理抖动 */
+.model-card:active, .track-item:active {
+    transform: scale(0.95) !important;
+    transition: transform 0.1s ease;
+}
+
+/* 输入框聚焦：边框发光脉冲 + 轻微上浮 */
+.input-group input:focus {
+    animation: inputPulse 1.5s infinite alternate;
+    transform: translateY(-2px);
+}
+@keyframes inputPulse {
+    0% { box-shadow: 0 0 5px rgba(125, 211, 252, 0.2); border-color: rgba(125, 211, 252, 0.4); }
+    100% { box-shadow: 0 0 20px rgba(125, 211, 252, 0.6); border-color: rgba(125, 211, 252, 0.8); }
+}
+
+/* 长音开关拨动：滑块产生 Q 弹拖尾 */
+.filter-toggle:active .filter-toggle-handle {
+    width: 26px;
+    transition: width 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 模型选中状态：打勾指示器疯狂弹跳 */
+.model-card.active .model-indicator, .track-item.active .check-circle {
+    animation: checkBounce 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+@keyframes checkBounce {
+    0% { transform: scale(0.5); }
+    100% { transform: scale(1.1); }
+}
+
+/* 下载/发送图片按钮：加载时的动态微光摇晃 */
+.btn-image {
+    background-size: 200% auto;
+    animation: btnImageFlow 3s linear infinite;
+}
+@keyframes btnImageFlow {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+}
+
+/* 播放/暂停按钮：心跳律动 */
+.preview-btn-toggle:not([hidden]) {
+    animation: heartBeat 1.5s ease-in-out infinite;
+}
+@keyframes heartBeat {
+    0% { transform: scale(1); }
+    14% { transform: scale(1.05); }
+    28% { transform: scale(1); }
+    42% { transform: scale(1.05); }
+    70% { transform: scale(1); }
+}
+
+/* 设置页面：从右侧丝滑切入 */
+#settings-page {
+    transform: translateX(100%) scale(0.95) !important;
+    opacity: 0 !important;
+    transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease !important;
+    will-change: transform, opacity;
+}
+#settings-page.show {
+    transform: translateX(0) scale(1) !important;
+    opacity: 1 !important;
+}
+.setting-item {
+    transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease;
+    will-change: transform;
+}
+.setting-item:active {
+    transform: scale(0.96) !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+}

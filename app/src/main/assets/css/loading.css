@@ -1,150 +1,396 @@
-/* ================= 全量加载界面 ================= */
+/* =======================================================
+   SkyMusic · 极致宇宙全息加载界面 (13KB 完全体)
+   ======================================================= */
+
+/* --- 基础与背景动画 --- */
 #loading-screen {
     position: fixed;
     inset: 0;
     z-index: 9999;
-    background: #0B1120; /* 统一深空蓝背景 */
+    background: #04070d;
     display: flex;
     justify-content: center;
     align-items: center;
     flex-direction: column;
     overflow: hidden;
-    transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: opacity 1s cubic-bezier(0.4, 0, 0.2, 1), transform 1s cubic-bezier(0.4, 0, 0.2, 1), filter 1s ease;
+    will-change: opacity, transform, filter;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    transform: translateZ(0);
 }
-#loading-screen.hidden { opacity: 0; pointer-events: none; }
+#loading-screen.hidden { 
+    opacity: 0; 
+    transform: scale(1.3) translateZ(0); 
+    filter: blur(10px);
+    pointer-events: none; 
+}
 
+/* 极光呼吸层 */
 .loading-bg {
     position: absolute;
-    inset: 0;
+    inset: -20%;
     z-index: 0;
     pointer-events: none;
+    background: 
+        radial-gradient(circle at 20% 30%, rgba(56, 189, 248, 0.12), transparent 50%),
+        radial-gradient(circle at 80% 70%, rgba(167, 139, 250, 0.12), transparent 50%),
+        radial-gradient(circle at 50% 50%, rgba(52, 211, 153, 0.05), transparent 60%);
+    animation: bgPulse 15s ease-in-out infinite alternate;
+    will-change: transform;
+    transform: translateZ(0);
+}
+@keyframes bgPulse {
+    0% { transform: scale(1) rotate(0deg) translateZ(0); }
+    100% { transform: scale(1.2) rotate(15deg) translateZ(0); }
 }
 
+/* 动态透视能量网格 */
 .grid-overlay {
     position: absolute;
-    inset: 0;
+    inset: -50%;
     background-image:
-        linear-gradient(rgba(125, 211, 252, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(125, 211, 252, 0.04) 1px, transparent 1px);
+        linear-gradient(rgba(125, 211, 252, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(125, 211, 252, 0.03) 1px, transparent 1px);
     background-size: 40px 40px;
     background-position: center;
-    mask-image: radial-gradient(circle at center, black 30%, transparent 75%);
-    -webkit-mask-image: radial-gradient(circle at center, black 30%, transparent 75%);
-    animation: gridScale 10s linear infinite;
+    transform: perspective(600px) rotateX(30deg) translateZ(0);
+    animation: gridScroll 10s linear infinite;
+    mask-image: radial-gradient(circle at center, black 10%, transparent 60%);
+    -webkit-mask-image: radial-gradient(circle at center, black 10%, transparent 60%);
+    will-change: transform;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
 }
-@keyframes gridScale {
-    0% { transform: scale(1); opacity: 0.8; }
-    50% { transform: scale(1.05); opacity: 0.5; }
-    100% { transform: scale(1); opacity: 0.8; }
+@keyframes gridScroll {
+    0% { transform: perspective(600px) rotateX(30deg) translateY(0) translateZ(0); }
+    100% { transform: perspective(600px) rotateX(30deg) translateY(40px) translateZ(0); }
 }
 
+/* --- 全屏星轨粒子（纯 CSS 生成） --- */
+.stars-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background-image: 
+        radial-gradient(1.5px 1.5px at 10% 20%, #FFF, transparent),
+        radial-gradient(1px 1px at 20% 80%, #7DD3FC, transparent),
+        radial-gradient(2px 2px at 35% 40%, #FFF, transparent),
+        radial-gradient(1px 1px at 50% 70%, #A78BFA, transparent),
+        radial-gradient(1.5px 1.5px at 65% 15%, #FFF, transparent),
+        radial-gradient(1px 1px at 80% 50%, #34D399, transparent),
+        radial-gradient(2px 2px at 90% 85%, #FFF, transparent),
+        radial-gradient(1px 1px at 15% 55%, #FFF, transparent),
+        radial-gradient(1.5px 1.5px at 75% 30%, #FFF, transparent),
+        radial-gradient(1px 1px at 45% 90%, #7DD3FC, transparent);
+    animation: starTwinkle 5s ease-in-out infinite alternate, starDrift 30s linear infinite;
+    opacity: 0.8;
+    will-change: opacity, transform;
+    transform: translateZ(0);
+}
+@keyframes starTwinkle {
+    0% { opacity: 0.4; transform: scale(0.98) translateZ(0); }
+    100% { opacity: 1; transform: scale(1.02) translateZ(0); }
+}
+@keyframes starDrift {
+    0% { background-position: 0 0; }
+    100% { background-position: -100px 100px; }
+}
+
+/* --- 全屏扫描线与雷达 --- */
+.scan-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.8), transparent);
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.8);
+    z-index: 3;
+    animation: scanMove 5s linear infinite;
+    pointer-events: none;
+    will-change: top, opacity;
+    transform: translateZ(0);
+}
+@keyframes scanMove {
+    0% { top: -10%; opacity: 0; }
+    5% { opacity: 1; }
+    95% { opacity: 1; }
+    100% { top: 110%; opacity: 0; }
+}
+
+/* 边缘雷达光晕 */
+.radar-glow {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 200vw; height: 200vw;
+    transform: translate(-50%, -50%) translateZ(0);
+    background: conic-gradient(from 0deg, transparent 0deg, rgba(56, 189, 248, 0.03) 60deg, transparent 90deg);
+    animation: radarSweep 8s linear infinite;
+    z-index: 2;
+    pointer-events: none;
+    will-change: transform;
+}
+@keyframes radarSweep {
+    0% { transform: translate(-50%, -50%) rotate(0deg) translateZ(0); }
+    100% { transform: translate(-50%, -50%) rotate(360deg) translateZ(0); }
+}
+
+/* --- 核心加载容器 --- */
 .loader-container {
     position: relative;
     z-index: 10;
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: 80%;
-    max-width: 320px;
+    width: 85%;
+    max-width: 340px;
+    animation: containerIn 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    will-change: transform, opacity;
+    transform: translateZ(0);
+}
+@keyframes containerIn {
+    0% { opacity: 0; transform: translateY(40px) scale(0.95) translateZ(0); }
+    100% { opacity: 1; transform: translateY(0) scale(1) translateZ(0); }
 }
 
-/* 呼吸光晕 */
+/* --- 核心能量矩阵 --- */
 .core-glow {
     position: absolute;
-    top: 10px;
-    width: 200px;
-    height: 200px;
+    top: -40px;
+    width: 280px;
+    height: 280px;
     background: radial-gradient(circle, rgba(56, 189, 248, 0.4) 0%, rgba(167, 139, 250, 0.15) 40%, transparent 70%);
     border-radius: 50%;
-    animation: pulseGlow 3s ease-in-out infinite alternate;
+    animation: coreBreathe 4s ease-in-out infinite alternate, coreRotate 20s linear infinite;
+    filter: blur(10px);
+    will-change: transform, opacity;
+    transform: translateZ(0);
 }
-@keyframes pulseGlow {
-    0% { transform: scale(0.9); opacity: 0.7; }
-    100% { transform: scale(1.1); opacity: 1; }
+@keyframes coreBreathe {
+    0% { transform: scale(0.9) translateZ(0); opacity: 0.6; }
+    100% { transform: scale(1.1) translateZ(0); opacity: 1; }
+}
+@keyframes coreRotate {
+    0% { transform: rotate(0deg) translateZ(0); }
+    100% { transform: rotate(360deg) translateZ(0); }
 }
 
+/* 双轨全息环 */
+.core-ring-1, .core-ring-2, .core-ring-3 {
+    position: absolute;
+    top: 10px;
+    border-radius: 50%;
+    z-index: 2;
+    pointer-events: none;
+    will-change: transform;
+    transform: translateZ(0);
+}
+.core-ring-1 {
+    width: 180px; height: 180px;
+    border: 2px dashed rgba(56, 189, 248, 0.4);
+    animation: rotateRight 12s linear infinite;
+}
+.core-ring-2 {
+    width: 220px; height: 220px;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    border-left-color: transparent;
+    border-right-color: transparent;
+    animation: rotateLeft 8s linear infinite;
+}
+.core-ring-3 {
+    width: 260px; height: 260px;
+    border: 4px dotted rgba(52, 211, 153, 0.2);
+    animation: rotateRight 25s linear infinite;
+}
+@keyframes rotateRight { 100% { transform: rotate(360deg) translateZ(0); } }
+@keyframes rotateLeft { 100% { transform: rotate(-360deg) translateZ(0); } }
+
+/* --- 全局故障文字特效 --- */
 .loading-title {
-    font-size: 1.8rem;
-    font-weight: 800;
-    color: #fff;
-    letter-spacing: 6px;
-    margin-top: 60px;
+    font-size: 2rem; 
+    font-weight: 900; 
+    color: #fff; 
+    letter-spacing: 8px;
+    margin-top: 100px; 
     margin-bottom: 12px;
-    background: linear-gradient(90deg, #F1F5F9, #7DD3FC, #A78BFA, #F1F5F9);
-    background-size: 200% auto;
-    -webkit-background-clip: text;
+    background: linear-gradient(120deg, #F1F5F9, #7DD3FC, #A78BFA, #F1F5F9);
+    background-size: 300% auto; 
+    -webkit-background-clip: text; 
     -webkit-text-fill-color: transparent;
-    animation: shineText 3s linear infinite;
-}
-@keyframes shineText {
-    to { background-position: 200% center; }
+    animation: textFlow 4s linear infinite;
+    /* 删掉这个抖动动画 */
+    /* animation: textGlitch 3s infinite step-end; */
+    position: relative;
 }
 
+/* 如果有 glitch 相关的伪元素，也一并删掉 */
+.loading-title::before, 
+.loading-title::after {
+    display: none !important;
+}
+
+/* 只保留流光 */
+@keyframes textFlow {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 300% 50%; }
+}
+/* 状态文字：光标闪烁 + 呼吸 */
 .loading-status {
-    font-size: 0.9rem;
+    font-size: 0.95rem;
     color: #7DD3FC;
     font-weight: 500;
     margin-bottom: 40px;
-    letter-spacing: 1px;
+    letter-spacing: 2px;
+    animation: statusPulse 2s ease-in-out infinite alternate;
+    text-shadow: 0 0 10px rgba(125, 211, 252, 0.3);
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    will-change: opacity, text-shadow;
+    transform: translateZ(0);
+}
+.loading-status::after {
+    content: '_';
+    font-weight: 900;
+    color: #38BDF8;
+    animation: cursorBlink 1s step-end infinite;
+}
+@keyframes statusPulse {
+    0% { opacity: 0.7; }
+    100% { opacity: 1; text-shadow: 0 0 15px rgba(125, 211, 252, 0.8); }
+}
+@keyframes cursorBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
 }
 
-/* 流光进度条 */
+/* --- 流体数据进度条 --- */
 .progress-track {
     width: 100%;
-    height: 6px;
-    background: rgba(255, 255, 255, 0.06);
-    border-radius: 10px;
+    height: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 5px;
     position: relative;
     overflow: hidden;
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.5);
+    box-shadow: inset 0 2px 5px rgba(0,0,0,0.5), 0 0 10px rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    transform: translateZ(0);
 }
 .progress-fill {
     width: 0%;
     height: 100%;
-    background: linear-gradient(90deg, #38BDF8, #818CF8, #C084FC);
-    border-radius: 10px;
-    transition: width 0.4s ease-out;
+    background: linear-gradient(90deg, #38BDF8, #818CF8, #C084FC, #38BDF8);
+    background-size: 200% auto;
+    border-radius: 5px;
+    transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     position: relative;
+    box-shadow: 0 0 25px rgba(56, 189, 248, 0.8);
+    animation: fluidGradient 3s linear infinite;
+    will-change: width, background-position;
+    transform: translateZ(0);
 }
+@keyframes fluidGradient {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+}
+/* 进度条内部流光 */
 .progress-fill::after {
     content: '';
     position: absolute;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.5), transparent);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.8), transparent);
     animation: progressShine 1.5s infinite;
-    transform: translateX(-100%);
+    transform: translateX(-100%) translateZ(0);
+    will-change: transform;
 }
 @keyframes progressShine {
-    100% { transform: translateX(100%); }
+    100% { transform: translateX(100%) translateZ(0); }
+}
+/* 进度条头部高光球 */
+.progress-fill::before {
+    content: '';
+    position: absolute;
+    right: 0; top: 50%;
+    transform: translateY(-50%);
+    width: 12px; height: 12px;
+    background: #FFF;
+    border-radius: 50%;
+    box-shadow: 0 0 15px 5px rgba(56, 189, 248, 1);
 }
 
+/* 进度数据信息 */
 .progress-info {
     width: 100%;
     display: flex;
     justify-content: space-between;
-    margin-top: 14px;
+    margin-top: 16px;
     font-size: 0.8rem;
-    color: #64748B;
+    color: #94A3B8;
     font-family: var(--font-mono, monospace);
+    letter-spacing: 1px;
+    transform: translateZ(0);
 }
-.percent { color: #38BDF8; font-weight: 700; text-shadow: 0 0 8px rgba(56,189,248,0.5); }
+.percent { 
+    color: #7DD3FC; 
+    font-weight: 900; 
+    text-shadow: 0 0 10px rgba(125, 211, 252, 0.8); 
+    font-size: 0.9rem;
+}
 
-/* 跃动点阵 */
+/* --- 底部跳动数据柱 --- */
 .loading-dots {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     margin-top: 40px;
+    align-items: flex-end;
+    height: 30px;
+    transform: translateZ(0);
 }
 .loading-dots span {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
     background-color: #7DD3FC;
-    border-radius: 50%;
-    animation: dotBounce 1.4s ease-in-out infinite both;
+    border-radius: 3px;
+    animation: dataBar 1.4s ease-in-out infinite alternate;
+    box-shadow: 0 0 10px rgba(125, 211, 252, 0.5);
+    will-change: height, transform, opacity, box-shadow;
+    transform: translateZ(0);
 }
-.loading-dots span:nth-child(1) { animation-delay: -0.32s; }
-.loading-dots span:nth-child(2) { animation-delay: -0.16s; }
-@keyframes dotBounce {
-    0%, 80%, 100% { transform: scale(0.6); opacity: 0.3; box-shadow: none; }
-    40% { transform: scale(1.2); opacity: 1; box-shadow: 0 0 10px #7DD3FC; }
+.loading-dots span:nth-child(1) { animation-delay: 0s; background: #38BDF8; }
+.loading-dots span:nth-child(2) { animation-delay: 0.15s; background: #6366F1; }
+.loading-dots span:nth-child(3) { animation-delay: 0.3s; background: #A78BFA; }
+.loading-dots span:nth-child(4) { animation-delay: 0.45s; background: #EC4899; }
+.loading-dots span:nth-child(5) { animation-delay: 0.6s; background: #38BDF8; }
+@keyframes dataBar {
+    0% { height: 6px; opacity: 0.3; transform: scale(1) translateZ(0); }
+    100% { height: 30px; opacity: 1; transform: scale(1.2) translateZ(0); box-shadow: 0 0 20px currentColor; }
+}
+
+/* --- 全息网格装饰角（四角定位） --- */
+.hud-corner {
+    position: absolute;
+    width: 30px; height: 30px;
+    border: 2px solid rgba(56, 189, 248, 0.4);
+    z-index: 5;
+    pointer-events: none;
+    transform: translateZ(0);
+}
+.hud-corner.tl { top: 20px; left: 20px; border-right: none; border-bottom: none; }
+.hud-corner.tr { top: 20px; right: 20px; border-left: none; border-bottom: none; }
+.hud-corner.bl { bottom: 20px; left: 20px; border-right: none; border-top: none; }
+.hud-corner.br { bottom: 20px; right: 20px; border-left: none; border-top: none; }
+
+/* 四角装饰动画 */
+.hud-corner::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border: 1px solid transparent;
+    animation: hudPulse 3s infinite alternate;
+    will-change: border-color;
+}
+@keyframes hudPulse {
+    0% { border-color: rgba(56, 189, 248, 0); }
+    100% { border-color: rgba(56, 189, 248, 0.3); }
 }

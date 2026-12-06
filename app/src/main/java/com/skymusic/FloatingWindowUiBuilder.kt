@@ -79,7 +79,7 @@ internal class FloatingWindowUiBuilder(
         val wrap = FrameLayout(context).apply {
             background = shapeDrawable(Color.parseColor("#CC0F172A"), cornerRadiusDp = 22f, strokeWidthDp = 1f, strokeColor = Color.parseColor("#33FFFFFF"))
             layoutParams = FrameLayout.LayoutParams(-1, -1)
-            clipToOutline = true // 开启圆角裁切
+            clipToOutline = true
         }
         wrap.addView(ball)
         playAppearAnimation(wrap)
@@ -115,10 +115,9 @@ internal class FloatingWindowUiBuilder(
     ): PanelViews {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            // ★ 根容器只负责整体圆角，开启 clipToOutline 裁切内部
             background = shapeDrawable(
                 fillColor = theme.bgPanelColor,
-                cornerRadiusDp = 18f, // 全局圆角幅度
+                cornerRadiusDp = 18f, 
                 strokeWidthDp = 1f,
                 strokeColor = Color.parseColor("#38FFFFFF")
             )
@@ -130,7 +129,6 @@ internal class FloatingWindowUiBuilder(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14f), dp(10f), dp(10f), dp(10f))
-            // 内部不再设置圆角，交由 root 统一裁切
             background = shapeDrawable(fillColor = theme.topBarColor)
         }
         val titleText = marqueeText(
@@ -376,7 +374,6 @@ internal class FloatingWindowUiBuilder(
     ): PlayerViews {
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            // ★ 全局圆角
             background = shapeDrawable(
                 fillColor = theme.bgPanelColor,
                 cornerRadiusDp = 18f, 
@@ -384,7 +381,6 @@ internal class FloatingWindowUiBuilder(
                 strokeColor = Color.parseColor("#38FFFFFF")
             )
             clipToOutline = true
-            // ★ 变扁设计：上下 padding 从 10dp 减为 6dp
             setPadding(dp(14f), dp(6f), dp(14f), dp(6f))
             layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
@@ -456,8 +452,10 @@ internal class FloatingWindowUiBuilder(
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(-1, dp(32f)).apply { topMargin = dp(2f) }
         }
+        
+        // 播放/暂停按钮
         val btnPlayPause = Button(context).apply {
-            text = "▶"
+            text = "▶" // 默认播放符号
             textSize = 13f
             setTextColor(Color.WHITE)
             background = theme.playBg
@@ -521,9 +519,10 @@ internal class FloatingWindowUiBuilder(
         speed.addView(speedStepBtn("+", 0.1f), LinearLayout.LayoutParams(dp(28f), -1))
         row.addView(speed)
 
+        // 关闭按钮
         row.addView(Button(context).apply {
-            text = "✕"
-            textSize = 13f
+            text = "×" // 使用乘号，高级且干净
+            textSize = 16f
             setTextColor(Color.WHITE)
             background = theme.pauseBg
             setOnClickListener { 

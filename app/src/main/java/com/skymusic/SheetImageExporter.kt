@@ -164,15 +164,18 @@ object SheetImageExporter {
         val outH = max(1, (totalH * longScale).roundToInt())
 
         try {
-            // RGB_565 省一半内存
+            // 使用 RGB_565 省一半内存，防 OOM
             val longBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.RGB_565)
             val canvas = Canvas(longBitmap)
             canvas.drawColor(argb(st.bg, 1f))
 
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
             var y = 0f
+            
+            // 1. 逐页绘制 (占总进度 0% - 80%)
             for (i in pages.indices) {
-                onProgress?.invoke("正在绘制第 ${i + 1} / ${pages.size} 页", 10 + (i * 70) / pages.size)
+                val pct = (i * 80) / pages.size
+                onProgress?.invoke("正在绘制第 ${i + 1} / ${pages.size} 页", pct)
 
                 val pageBmp = drawPageFast(
                     pages[i], songName, rows, st, i, pageCount, infoItems, size, scale
@@ -186,31 +189,43 @@ object SheetImageExporter {
                 y += dstH + gap * longScale
             }
 
-            // 长图整体重铺一次水印（跨页连贯）
+            // 2. 铺设长图全局水印 (占 80% - 85%)
+            onProgress?.invoke("正在铺设全局水印...", 82)
             drawTiledWatermark(canvas, outW.toFloat(), outH.toFloat(), st)
 
-            // 末尾空白裁剪
-            val trimmedH = trimBottomBlank(longBitmap, argb(st.bg, 1f))
+            // 3. 裁剪末尾空白区域 (占 85% - 92%)
+            onProgress?.invoke("正在裁剪空白区域...", 86)
+            val trimmedH = trimBottomBlank(longBitmap, argb(st.bg, 1f), onProgress)
             val finalBitmap = if (trimmedH < outH) {
                 Bitmap.createBitmap(longBitmap, 0, 0, outW, trimmedH)
             } else {
                 longBitmap
             }
 
-            onProgress?.invoke("正在保存…", 92)
+            // 4. 保存文件 (占 92% - 100%)
+            onProgress?.invoke("正在保存图片文件...", 95)
             writeBitmap(finalBitmap, target)
+            
             if (finalBitmap !== longBitmap) finalBitmap.recycle()
             longBitmap.recycle()
+            onProgress?.invoke("完成", 100)
             return true
         } catch (oom: OutOfMemoryError) {
             onProgress?.invoke("内存不足，请减少页数或行数", 0)
+            return false
+        } catch (e: Throwable) {
+            onProgress?.invoke("长图生成异常: ${e.message}", 0)
             return false
         }
     }
 
     // ============================ 末尾空白裁剪 ============================
 
-    private fun trimBottomBlank(bitmap: Bitmap, bgColor: Int): Int {
+    private fun trimBottomBlank(
+        bitmap: Bitmap, 
+        bgColor: Int, 
+        onProgress: ((String, Int) -> Unit)? = null
+    ): Int {
         val w = bitmap.width
         val h = bitmap.height
         if (w <= 0 || h <= 0) return h
@@ -218,23 +233,33 @@ object SheetImageExporter {
         val bgR = Color.red(bgColor)
         val bgG = Color.green(bgColor)
         val bgB = Color.blue(bgColor)
-        val threshold = 12
+        
+        // ★ 关键优化：提高到 30，容忍抗锯齿造成的边缘颜色误差
+        val threshold = 30 
         val step = 4
 
         var lastContentY = -1
-
         var y = h - 1
+        var scannedRows = 0
+
+        // 从底部往上扫描
         while (y >= 0) {
             if (rowHasContent(bitmap, y, w, bgR, bgG, bgB, threshold)) {
                 lastContentY = y
                 break
             }
             y -= step
+            scannedRows++
+            
+            // 安全兜底：如果扫了 500 行（即 2000 像素）全都是空的，就不扫了，避免超长图卡死
+            if (scannedRows > 500) break
         }
 
+        // 如果全空，说明原来就没内容，不裁剪了
         if (lastContentY < 0) return h
 
-        val padded = lastContentY + TRIM_PADDING
+        // ★ 在找到的最底层内容下方，保留固定的留白 (60px)
+        val padded = lastContentY + 60
         return padded.coerceIn(1, h)
     }
 
@@ -247,19 +272,23 @@ object SheetImageExporter {
         bgB: Int,
         threshold: Int
     ): Boolean {
-        val stepX = 3
+        // 步长设为 2 能更细致地扫描
+        val stepX = 2 
         var x = 0
+        
         while (x < w) {
             val c = bitmap.getPixel(x, y)
             val dr = kotlin.math.abs(Color.red(c) - bgR)
             val dg = kotlin.math.abs(Color.green(c) - bgG)
             val db = kotlin.math.abs(Color.blue(c) - bgB)
-            if (dr > threshold || dg > threshold || db > threshold) return true
+            
+            if (dr > threshold || dg > threshold || db > threshold) {
+                return true
+            }
             x += stepX
         }
         return false
     }
-
     // ============================ 尺寸计算 ============================
 
     private fun measure(rows: Int, st: Style, infoCount: Int): Size {
@@ -722,21 +751,46 @@ object SheetImageExporter {
 
     // ============================ 防盗噪点 ============================
 
-    private fun drawAntiTheftNoise(c: Canvas, w: Float, h: Float, paint: Paint) {
-        paint.style = Paint.Style.FILL
+       private fun drawAntiTheftNoise(c: Canvas, w: Float, h: Float, paint: Paint) {
         val rnd = Random(20260101L)
-        for (i in 0 until 3000) {
+        paint.style = Paint.Style.FILL
+        paint.isAntiAlias = true
+
+        // ★ 极大提高数量：每 3000 像素撒一个点，铺满全图
+        val count = ((w * h) / 3000f).toInt().coerceIn(3000, 30000)
+
+        for (i in 0 until count) {
             val x = rnd.nextFloat() * w
             val y = rnd.nextFloat() * h
-            paint.color = when (i % 4) {
+
+            // ★ 制造更隐蔽的颜色，随机亮度
+            val gray = rnd.nextInt(100, 255)
+            paint.color = when (i % 5) {
                 0 -> Color.WHITE
                 1 -> Color.BLACK
                 2 -> Color.RED
-                else -> Color.BLUE
+                3 -> Color.BLUE
+                else -> Color.rgb(gray, gray, gray) // 随机灰阶，极难去除
             }
-            paint.alpha = 12
-            c.drawRect(x, y, x + 2f, y + 2f, paint)
+            
+            // ★ 提高一点可见度，防止被当做纯背景色
+            paint.alpha = 25
+            
+            // ★ 大小随机化，从 1x1 到 3x3 不等
+            val size = rnd.nextFloat() * 2f + 1f
+            c.drawRect(x, y, x + size, y + size, paint)
         }
+
+        // ★ 终极防盗：在图片中间极其隐蔽的地方，画一行半透明的作者指纹
+        paint.style = Paint.Style.FILL
+        paint.typeface = Typeface.create(FONT_STACK, Typeface.BOLD)
+        paint.textSize = 40f
+        paint.color = Color.WHITE
+        paint.alpha = 15 // 极淡的暗纹，只有仔细看才能发现
+        paint.textAlign = Paint.Align.CENTER
+        
+        // 打上你的唯一标识
+        c.drawText("SkyMusic © OneStar", w / 2f, h / 2f + 10f, paint)
     }
 
     // ============================ 解析 ============================

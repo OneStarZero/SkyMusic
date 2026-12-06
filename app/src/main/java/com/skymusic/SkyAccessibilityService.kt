@@ -48,17 +48,15 @@ class SkyAccessibilityService : AccessibilityService() {
         if (points.isEmpty()) return
 
         val path = Path()
-        // 加入随机微小偏移防封，确保每个点都是独立路径
-        val offsetRange = 1.5f
+        // 微小的随机偏移，防止被光遇的防作弊检测判定为脚本
         for ((x, y) in points) {
-            val offsetX = x + (random.nextFloat() * 2 - 1) * offsetRange
-            val offsetY = y + (random.nextFloat() * 2 - 1) * offsetRange
+            val offsetX = x + (Math.random() * 2 - 1).toFloat()
+            val offsetY = y + (Math.random() * 2 - 1).toFloat()
             path.moveTo(offsetX, offsetY)
         }
 
-        // ★ 核心防滑动优化：按下的持续时间设为 35~45ms 之间的随机数
-        // 不能太短（会被当成滑动/未击中），也不能太长（会连音）
-        val duration = 35L + random.nextInt(11)
+        // ★ 35~45ms 是最佳点击时间，太短会被判定为滑动，太长会吞音
+        val duration = 35L + (Math.random() * 10).toLong()
 
         val stroke = GestureDescription.StrokeDescription(path, 0, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()

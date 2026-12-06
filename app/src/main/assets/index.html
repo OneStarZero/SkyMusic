@@ -6,32 +6,29 @@
     <meta name="theme-color" content="#0B1120">
     <title>SkyMusic</title>
     
-    <link rel="stylesheet" href="./css/style.css">
+    <!-- 模块化 CSS 引入 -->
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/components.css">
+    <link rel="stylesheet" href="./css/preview.css">
+    <link rel="stylesheet" href="./css/buttons.css">
+    <link rel="stylesheet" href="./css/animations.css">
     <link rel="stylesheet" href="./css/loading.css">
     <link rel="stylesheet" href="./css/settings.css">
 </head>
 <body>
 
 <div id="loading-screen">
-    <div class="loading-bg">
-        <div class="grid-overlay"></div>
-    </div>
-
+    <div class="loading-bg"><div class="grid-overlay"></div></div>
     <div class="loader-container">
         <div class="core-glow"></div>
-        <!-- ★ 动态版本号 占位 -->
-        <h2 class="loading-title">SkyMusic <span id="app-version-loading">v...</span></h2>
+        <h2 class="loading-title">SkyMusic <span id="app-version-loading"> </span></h2>
         <div class="loading-status" id="loadStatus">正在初始化核心模块...</div>
-        <div class="progress-track">
-            <div class="progress-fill" id="loadProgressBar"></div>
-        </div>
+        <div class="progress-track"><div class="progress-fill" id="loadProgressBar"></div></div>
         <div class="progress-info">
             <span id="loadSubStatus">加载本地资源</span>
             <span id="loadProgressText" class="percent">0%</span>
         </div>
-        <div class="loading-dots">
-            <span></span><span></span><span></span>
-        </div>
+        <div class="loading-dots"><span></span><span></span><span></span></div>
     </div>
 </div>
 
@@ -40,10 +37,8 @@
 <div class="content-wrapper">
     <div id="toast-container"></div>
 
+    <!-- 右上角设置按钮 -->
     <div style="position:fixed; top:20px; right:20px; z-index:9999; display:flex; gap:12px; align-items:center;">
-        <button id="btn-refresh-bg" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:50%; width:44px; height:44px; display:flex; justify-content:center; align-items:center; cursor:pointer; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:#CBD5E1; font-size:22px; outline:none; transition:background 0.2s;">
-            <span class="icon-rotate" style="display:inline-block; transition:transform 0.4s ease;">↻</span>
-        </button>
         <button id="btn-settings" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:50%; width:44px; height:44px; display:flex; justify-content:center; align-items:center; cursor:pointer; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:#CBD5E1; font-size:22px; outline:none; transition:background 0.2s;">
             ⚙
         </button>
@@ -51,7 +46,6 @@
 
     <header class="app-header">
         <h1>光遇 MIDI <span>✦OneStar</span></h1>
-        <!-- ★ 动态版本号 占位 -->
         <p class="subtitle">愿星光指引你，SkyMusic <span id="app-version-subtitle">v...</span></p>
     </header>
 
@@ -64,6 +58,17 @@
                 <input type="file" id="midiFile" accept=".mid, .midi, audio/midi">
             </div>
         </div>
+        
+        <!-- 原生 MIDI 点击拦截 -->
+        <script>
+            document.getElementById('dropZone').addEventListener('click', function(e) {
+                if (e.target.tagName === 'INPUT') return;
+                if (window.AndroidBridge && window.AndroidBridge.openMidiPicker) {
+                    e.preventDefault();
+                    window.AndroidBridge.openMidiPicker();
+                }
+            });
+        </script>
 
         <div class="glass-card" id="configPanel" hidden>
             <div class="section-title"><span class="icon">✦</span> 歌曲信息</div>
@@ -86,7 +91,6 @@
             <div class="section-title section-gap"><span class="icon">φ</span> 提取模式</div>
             <div id="modelContainer" class="model-grid"></div>
 
-            <!-- ★ 统一风格的长音过滤开关 -->
             <div class="filter-switch-row" id="filterLongNotesRow">
                 <span class="filter-label">自动过滤长音 (>1000ms)</span>
                 <div class="filter-toggle active" id="filterLongNotesSwitch">
@@ -103,7 +107,7 @@
             <div class="preview-progress" id="previewSrcProgress"><div class="preview-progress-fill" id="previewSrcFill"></div></div>
             <div class="preview-controls">
                 <button id="btnPreviewSrcPlay" class="preview-btn preview-btn-src">▶ 播放</button>
-                <button id="btnPreviewSrcToggle" class="preview-btn preview-btn-toggle" hidden>⏸</button>
+                <button id="btnPreviewSrcToggle" class="preview-btn preview-btn-toggle" hidden>II</button>
                 <button id="btnPreviewSrcStop" class="preview-btn preview-btn-stop" hidden>■</button>
             </div>
             <div class="preview-hint" id="previewSrcHint">播放上方「提取音轨」中勾选的轨道</div>
@@ -130,7 +134,7 @@
                 <div class="preview-progress" id="previewSheetProgress"><div class="preview-progress-fill" id="previewSheetFill"></div></div>
                 <div class="preview-controls">
                     <button id="btnPreviewSheetPlay" class="preview-btn preview-btn-sheet">▶ 试听谱面</button>
-                    <button id="btnPreviewSheetToggle" class="preview-btn preview-btn-toggle" hidden>⏸</button>
+                    <button id="btnPreviewSheetToggle" class="preview-btn preview-btn-toggle" hidden>II</button>
                     <button id="btnPreviewSheetStop" class="preview-btn preview-btn-stop" hidden>■</button>
                 </div>
             </div>
@@ -173,8 +177,6 @@
         </div>
         
         <div class="settings-section-title" style="margin-top: 16px;">应用信息</div>
-        
-        <!-- ★ 动态版本号卡片 -->
         <div class="setting-item" id="set-version-card" style="cursor:pointer;">
             <div class="setting-item-left">
                 <span class="setting-icon">ⓘ</span>
@@ -182,8 +184,6 @@
             </div>
             <span class="setting-action">点击检测</span>
         </div>
-        
-        <!-- 项目地址卡片 -->
         <div class="setting-item" id="set-github" style="cursor:pointer;">
             <div class="setting-item-left">
                 <span class="setting-icon">⌂</span>
@@ -191,7 +191,6 @@
             </div>
             <span class="setting-action">前往 GitHub</span>
         </div>
-        
         <div class="setting-item">
             <div class="setting-item-left">
                 <span class="setting-icon">✦</span>
@@ -199,6 +198,20 @@
             </div>
         </div>
     </div>
+</div>
+<!-- 长图限制弹窗 -->
+<div id="smsi-modal-limit" style="display: none; position: fixed; inset: 0; z-index: 9999999; background: rgba(0,0,0,0.7); justify-content: center; align-items: center; opacity: 0; transition: opacity 0.3s ease;">
+  <div style="background: rgba(15,23,42,0.95); border: 1px solid #7DD3FC; border-radius: 16px; padding: 24px; width: 80%; max-width: 320px; text-align: center; box-shadow: 0 10px 30px rgba(125,211,252,0.2);">
+    <div style="color: #FFF; font-size: 16px; font-weight: 800; margin-bottom: 8px;">无法生成长图</div>
+    <div style="color: #94A3B8; font-size: 13px; line-height: 1.5; margin-bottom: 20px;">
+      当前共 <span id="smsi-limit-count" style="color: #FCA5A5; font-weight: 700;">0</span> 页，页数过甚。<br>
+      请调大行数/列数，或选择保存分页。
+    </div>
+    <div style="display: flex; gap: 12px; justify-content: center;">
+      <button id="smsi-btn-cancel-limit" style="flex: 1; padding: 12px; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; background: rgba(255,255,255,0.1); color: #FFF; border: 1px solid rgba(255,255,255,0.2);">取消</button>
+      <button id="smsi-btn-save-split" style="flex: 1; padding: 12px; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; background: rgba(56,189,248,0.2); color: #7DD3FC; border: 1px solid #7DD3FC;">保存分页</button>
+    </div>
+  </div>
 </div>
 
 <script type="importmap">
@@ -208,107 +221,8 @@
   }
 }
 </script>
+
 <script type="module" src="./js/main.js"></script>
-
-<script>
-// ==========================================
-// ★ 动态版本号填充逻辑 (确保在 DOM 载入后运行)
-// ==========================================
-window.onAppVersionReady = function(version) {
-    window.APP_VERSION = version;
-    updateVersionUI();
-};
-
-function updateVersionUI() {
-    // 如果 Kotlin 还没来得及注入，先默认给个 placeholder
-    const v = window.APP_VERSION || "0.2.2"; 
-    const els = ['app-version-loading', 'app-version-subtitle', 'app-version-settings'];
-    els.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = `v${v}`;
-    });
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    // ★ 主动向 App 获取版本号，如果获取不到，说明是在网页浏览器里直接打开的
-    if (typeof window.AndroidBridge !== 'undefined' && typeof window.AndroidBridge.getAppVersion === 'function') {
-        try {
-            window.APP_VERSION = window.AndroidBridge.getAppVersion();
-        } catch (e) {
-            window.APP_VERSION = "0.2.2"; // 兜底
-        }
-    } else {
-        window.APP_VERSION = "0.2.2"; // 纯浏览器兜底
-    }
-    
-    // 更新 UI 显示
-    updateVersionUI();
-
-    // ==========================================
-    // 全局交互逻辑
-    // ==========================================
-    const btnSettings = document.getElementById('btn-settings');
-    const settingsPage = document.getElementById('settings-page');
-    const btnCloseSettings = document.getElementById('btn-close-settings');
-    const btnRefreshBg = document.getElementById('btn-refresh-bg');
-    const isBrowser = !window.AndroidBridge;
-
-    if (btnRefreshBg) {
-        btnRefreshBg.addEventListener('click', (e) => {
-            if (window.refreshRandomBackground) {
-                window.refreshRandomBackground();
-                const icon = e.currentTarget.querySelector('.icon-rotate');
-                if (icon) {
-                    icon.style.transform = 'rotate(360deg)';
-                    setTimeout(() => { icon.style.transform = 'rotate(0deg)'; }, 400);
-                }
-            }
-        });
-    }
-
-    if (btnSettings && settingsPage) {
-        btnSettings.addEventListener('click', () => {
-            settingsPage.style.display = 'flex';
-            void settingsPage.offsetWidth;
-            settingsPage.style.opacity = '1';
-        });
-    }
-    if (btnCloseSettings && settingsPage) {
-        btnCloseSettings.addEventListener('click', () => {
-            settingsPage.style.opacity = '0';
-            setTimeout(() => { settingsPage.style.display = 'none'; }, 300);
-        });
-    }
-
-    document.getElementById('set-overlay')?.addEventListener('click', () => {
-        if (isBrowser) alert("🔒 该功能仅在 App 内可用，请下载并安装 SkyMusic App。");
-        else if (window.AndroidBridge.openOverlaySettings) window.AndroidBridge.openOverlaySettings();
-    });
-    document.getElementById('set-a11y')?.addEventListener('click', () => {
-        if (isBrowser) alert("♿ 该功能仅在 App 内可用，请下载并安装 SkyMusic App。");
-        else if (window.AndroidBridge.openAccessibilitySettings) window.AndroidBridge.openAccessibilitySettings();
-    });
-
-    // ★ 动态引入独立脚本进行版本检测
-    const versionCard = document.getElementById('set-version-card');
-    if (versionCard) {
-        versionCard.addEventListener('click', async () => {
-            const actionText = versionCard.querySelector('.setting-action');
-            const { checkForUpdates } = await import('./js/update-checker.js');
-            checkForUpdates((statusText) => {
-                if (actionText) actionText.textContent = statusText;
-            });
-        });
-    }
-
-    document.getElementById('set-github')?.addEventListener('click', () => {
-        if (window.AndroidBridge && typeof window.AndroidBridge.openExternalUrl === 'function') {
-            window.AndroidBridge.openExternalUrl('https://github.com/OneStarZero/SkyMusic');
-        } else {
-            window.open('https://github.com/OneStarZero/SkyMusic', '_blank');
-        }
-    });
-});
-</script>
+<script type="module" src="./js/app-ui.js"></script>
 </body>
 </html>

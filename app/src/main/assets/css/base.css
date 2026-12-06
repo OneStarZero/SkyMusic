@@ -1,0 +1,93 @@
+:root {
+    --bg-main: #0B1120;
+    --card-bg: rgba(30, 41, 59, 0.10);
+    --border-soft: rgba(255, 255, 255, 0.15);
+    --star-gold: #FDE047;
+    --cloud-blue: #7DD3FC;
+    --sky-green: #34D399;
+    --error-red: #F87171;
+    --text-main: #F8FAFC;
+    --text-soft: #CBD5E1;
+    --radius-lg: 28px;
+    --radius-md: 20px;
+    --radius-sm: 12px;
+    --font-system: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    --font-mono: "SF Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+body {
+    font-family: var(--font-system);
+    padding: 16px;
+    padding-top: 60px;
+    max-width: 600px;
+    margin: 0 auto;
+    background: linear-gradient(180deg, #0B1120 0%, #1E1B4B 100%);
+    color: var(--text-main);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+}
+
+#bgCanvas {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0;
+}
+#bgCanvas.loaded { opacity: 1; }
+
+.fade-in-up { opacity: 1; }
+
+.app-header { text-align: center; margin-bottom: 24px; }
+h1 {
+    font-size: 1.7rem;
+    margin: 0 0 6px 0;
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: 1px;
+}
+h1 span {
+    background: linear-gradient(90deg, var(--cloud-blue), var(--star-gold));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+.subtitle {
+    font-size: 0.85rem;
+    color: var(--text-soft);
+    margin: 0;
+    letter-spacing: 1px;
+    font-weight: 500;
+}
+
+/* 顶部全局动画增强 */
+h1 span {
+    background: linear-gradient(90deg, var(--cloud-blue), var(--star-gold), var(--cloud-blue)) !important;
+    background-size: 200% auto !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    /* 只保留文字流光，去掉 titleGlow 抖动 */
+    animation: titleFlow 3s linear infinite !important; 
+    display: inline-block;
+}
+@keyframes titleFlow {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+}
+@keyframes titleGlow { 0% { filter: drop-shadow(0 0 2px rgba(125, 211, 252, 0.1)); } 100% { filter: drop-shadow(0 0 12px rgba(125, 211, 252, 0.6)); } }
+
+/* 卡片基础样式 */
+.glass-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    margin-bottom: 20px;
+    contain: layout style;
+}
+.section-title { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; font-weight: 700; color: #fff; margin-bottom: 16px; }
+.section-title .icon { font-size: 1.2rem; }
+.section-title::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--border-soft), transparent); }
+.section-gap { margin-top: 24px; }

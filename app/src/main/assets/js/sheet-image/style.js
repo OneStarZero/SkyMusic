@@ -1,13 +1,44 @@
+// 1. 主题定义（纯净光遇风格命名，色差拉满）
 export const THEMES = {
-  morning: { name: '晨岛蓝', bg: '#0B1120', bgGlow: '#1E1B4B', gridLine: '#7DD3FC', noteFill: '#7DD3FC', noteFillAlt: '#A78BFA' },
-  sakura: { name: '樱花粉', bg: '#1F1319', bgGlow: '#3A222D', gridLine: '#F472B6', noteFill: '#F472B6', noteFillAlt: '#FB923C' },
-  forest: { name: '森林绿', bg: '#0A1713', bgGlow: '#11291F', gridLine: '#34D399', noteFill: '#34D399', noteFillAlt: '#A7F3D0' },
-  ocean: { name: '深海蓝', bg: '#0A192F', bgGlow: '#172A45', gridLine: '#60A5FA', noteFill: '#60A5FA', noteFillAlt: '#818CF8' },
-  sunset: { name: '晚霞橙', bg: '#1C1311', bgGlow: '#2E1C14', gridLine: '#FBBF24', noteFill: '#FBBF24', noteFillAlt: '#F87171' },
+  morning: { name: '晨岛·初光', bg: '#0B1120', bgGlow: '#1E1B4B', gridLine: '#7DD3FC', noteFill: '#7DD3FC', noteFillAlt: '#A78BFA' },
+  prairie: { name: '云野·白云', bg: '#0F2A1F', bgGlow: '#1A4333', gridLine: '#6EE7B7', noteFill: '#6EE7B7', noteFillAlt: '#A7F3D0' },
+  forest: { name: '雨林·密林', bg: '#061710', bgGlow: '#0D2B1F', gridLine: '#34D399', noteFill: '#34D399', noteFillAlt: '#A7F3D0' },
+  valley: { name: '霞谷·冰场', bg: '#0C1929', bgGlow: '#162A45', gridLine: '#93C5FD', noteFill: '#93C5FD', noteFillAlt: '#BFDBFE' },
+  wasteland: { name: '暮土·沉沙', bg: '#1C160B', bgGlow: '#332811', gridLine: '#FCD34D', noteFill: '#FCD34D', noteFillAlt: '#FDE68A' },
+  vault: { name: '禁阁·星轨', bg: '#0B0914', bgGlow: '#1A1033', gridLine: '#A78BFA', noteFill: '#A78BFA', noteFillAlt: '#C4B5FD' },
+  eden: { name: '伊甸·红石', bg: '#140505', bgGlow: '#260B0B', gridLine: '#EF4444', noteFill: '#EF4444', noteFillAlt: '#F87171' },
+  
+  starlight: { name: '星光沙漠', bg: '#0F1026', bgGlow: '#1E204A', gridLine: '#818CF8', noteFill: '#818CF8', noteFillAlt: '#A5B4FC' },
+  ark: { name: '遗忘方舟', bg: '#11161B', bgGlow: '#1F2A33', gridLine: '#2DD4BF', noteFill: '#2DD4BF', noteFillAlt: '#5EEAD4' },
+  sanctuary: { name: '圣岛·浮空', bg: '#0B1A1A', bgGlow: '#132B2B', gridLine: '#22D3EE', noteFill: '#22D3EE', noteFillAlt: '#67E8F9' },
+  village: { name: '隐士山谷', bg: '#1A1C14', bgGlow: '#2D311F', gridLine: '#BEF264', noteFill: '#BEF264', noteFillAlt: '#D9F99D' },
+  treehouse: { name: '树屋·萤火', bg: '#121A10', bgGlow: '#20301B', gridLine: '#4ADE80', noteFill: '#4ADE80', noteFillAlt: '#86EFAC' },
+  windPaths: { name: '风行网道', bg: '#0C1520', bgGlow: '#16283B', gridLine: '#BAE6FD', noteFill: '#BAE6FD', noteFillAlt: '#E0F2FE' },
+  littlePrince: { name: '小王子星', bg: '#1C1524', bgGlow: '#322445', gridLine: '#FDE047', noteFill: '#FDE047', noteFillAlt: '#FCD34D' },
+  
+  abyss: { name: '深渊季·海', bg: '#050C14', bgGlow: '#0A1929', gridLine: '#0EA5E9', noteFill: '#0EA5E9', noteFillAlt: '#38BDF8' },
+  performance: { name: '表演季·台', bg: '#1C1014', bgGlow: '#331D24', gridLine: '#FB7185', noteFill: '#FB7185', noteFillAlt: '#FDA4AF' },
+  aurora: { name: '极光季·穹', bg: '#081A14', bgGlow: '#0F3025', gridLine: '#34D399', noteFill: '#34D399', noteFillAlt: '#6EE7B7' },
+  remembrance: { name: '缅怀季·霜', bg: '#121014', bgGlow: '#211E24', gridLine: '#C084FC', noteFill: '#C084FC', noteFillAlt: '#D8B4FE' },
+  passage: { name: '归巢季·巢', bg: '#1A1512', bgGlow: '#2D241F', gridLine: '#FBBF24', noteFill: '#FBBF24', noteFillAlt: '#FDE68A' },
+  nine: { name: '九色鹿·幻', bg: '#14111A', bgGlow: '#251F30', gridLine: '#FDE047', noteFill: '#FDE047', noteFillAlt: '#A78BFA' },
+  
+  // 新增的高饱和、差异化光遇配色
+  dawn: { name: '晨岛·破晓', bg: '#0C1A24', bgGlow: '#142D3A', gridLine: '#67E8F9', noteFill: '#67E8F9', noteFillAlt: '#CFFAFE' },
+  cave: { name: '晨岛·山洞', bg: '#1A1A1A', bgGlow: '#2B2B2B', gridLine: '#D4D4D8', noteFill: '#D4D4D8', noteFillAlt: '#F4F4F5' },
+  butterfly: { name: '云野·蝴蝶', bg: '#1B1A2E', bgGlow: '#2C2A4A', gridLine: '#D8B4FE', noteFill: '#D8B4FE', noteFillAlt: '#FBCFE8' },
+  rainRuins: { name: '雨林·遗迹', bg: '#121410', bgGlow: '#20261C', gridLine: '#A3E635', noteFill: '#A3E635', noteFillAlt: '#D9F99D' },
+  sunset: { name: '霞谷·落日', bg: '#2A1010', bgGlow: '#451B1B', gridLine: '#F87171', noteFill: '#F87171', noteFillAlt: '#FCA5A5' },
+  race: { name: '霞谷·竞速', bg: '#1A1010', bgGlow: '#301A1A', gridLine: '#FB923C', noteFill: '#FB923C', noteFillAlt: '#FDBA74' },
+  ship: { name: '暮土·沉船', bg: '#111317', bgGlow: '#1F232B', gridLine: '#64748B', noteFill: '#64748B', noteFillAlt: '#94A3B8' },
+  krill: { name: '暮土·冥龙', bg: '#0A0508', bgGlow: '#1A0B12', gridLine: '#F43F5E', noteFill: '#F43F5E', noteFillAlt: '#FDA4AF' },
+  library: { name: '禁阁·藏书', bg: '#14110E', bgGlow: '#241F19', gridLine: '#D97706', noteFill: '#D97706', noteFillAlt: '#F59E0B' },
+  ascend: { name: '禁阁·升天', bg: '#0A0F1A', bgGlow: '#111D33', gridLine: '#38BDF8', noteFill: '#38BDF8', noteFillAlt: '#7DD3FC' },
+  stormEye: { name: '伊甸·暴风', bg: '#080A0F', bgGlow: '#111622', gridLine: '#94A3B8', noteFill: '#94A3B8', noteFillAlt: '#CBD5E1' },
+  rebirth: { name: '伊甸·重生', bg: '#1A1814', bgGlow: '#332F26', gridLine: '#FDE047', noteFill: '#FDE047', noteFillAlt: '#FEF08A' },
   mono: { name: '极简黑白', bg: '#111111', bgGlow: '#000000', gridLine: '#FFFFFF', noteFill: '#FFFFFF', noteFillAlt: '#AAAAAA' },
-  warm: { name: '暖棕', bg: '#1A1614', bgGlow: '#2A2420', gridLine: '#E8C88A', noteFill: '#E8C88A', noteFillAlt: '#C9A96E' },
-  vivid: { name: '高对比紫', bg: '#1A0B2E', bgGlow: '#090512', gridLine: '#C084FC', noteFill: '#C084FC', noteFillAlt: '#F472B6' },
-  cyberpunk: { name: '赛博朋克', bg: '#09090b', bgGlow: '#18181b', gridLine: '#FDE047', noteFill: '#FDE047', noteFillAlt: '#EC4899' }
+  cyberpunk: { name: '赛博朋克', bg: '#09090b', bgGlow: '#18181b', gridLine: '#FDE047', noteFill: '#FDE047', noteFillAlt: '#EC4899' },
+  galaxy: { name: '浩瀚银河', bg: '#0B0914', bgGlow: '#1A1033', gridLine: '#D946EF', noteFill: '#D946EF', noteFillAlt: '#E879F9' }
 };
 
 export const CORNER_STYLES = {
@@ -35,6 +66,7 @@ export const APP_NAME = 'SkyMusic';
 export const WATERMARK_TEXT = 'Bilibili@_OneStar | UID:1283676246 | space.bilibili.com';
 export const MAX_LONG_PIXELS = 20000000;
 
+// 核心引擎
 export function getThemeStyle(themeKey, cornerKey = 'round') {
   let t = THEMES[themeKey];
   let isRandom = false;
@@ -49,7 +81,6 @@ export function getThemeStyle(themeKey, cornerKey = 'round') {
     const baseHue = Math.floor(Math.random() * 360);
     const getRandBrightColor = () => `hsl(${Math.floor(Math.random() * 360)}, ${Math.floor(Math.random() * 20 + 75)}%, ${Math.floor(Math.random() * 15 + 65)}%)`;
     
-    // 极度丰富的随机按键形状
     const allShapes = ['square', 'skystudio', 'circle', 'diamond', 'pentagon', 'octagon', 'dot', 'cross'];
     const allPatterns = ['none', 'grid', 'dots', 'diagonal'];
     const allDecos = ['none', 'stars', 'snow', 'bubbles', 'geometric'];
@@ -95,11 +126,8 @@ export function getThemeStyle(themeKey, cornerKey = 'round') {
     infoLabelColor: t.infoLabelColor || STYLE_DEFAULTS.infoLabelColor,
     infoValueColor: t.infoValueColor || STYLE_DEFAULTS.infoValueColor,
     dividerColor: t.dividerColor || STYLE_DEFAULTS.dividerColor,
-    
     gridRadius: activeCorner.gridRadius,
     noteShape: activeCorner.noteShape,
-    
-    // 注入高级随机化
     showStars: isRandom ? randomStars : STYLE_DEFAULTS.showStars,
     useRandomColors: isRandom,
     bgPattern: isRandom ? randomBgPattern : 'none',
@@ -109,6 +137,7 @@ export function getThemeStyle(themeKey, cornerKey = 'round') {
   });
 }
 
+// 基础工具函数
 export function formatMs(ms) { const t = Math.max(0, Math.round(Number(ms) || 0)); return Math.floor(t / 60000) + ':' + (Math.floor((t % 60000) / 1000) < 10 ? '0' : '') + Math.floor((t % 60000) / 1000); }
 export function formatDuration(ms) { const t = Math.max(0, Math.round(Number(ms) || 0)); const cs = Math.floor((t % 1000) / 10); return formatMs(t) + '.' + (cs < 10 ? '0' + cs : cs); }
 export function todayStamp() { const d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }

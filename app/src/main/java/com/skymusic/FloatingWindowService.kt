@@ -1,13 +1,11 @@
 package com.skymusic
 
 import android.app.AlertDialog
-import android.app.Dialog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
@@ -25,6 +23,7 @@ import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.view.Choreographer
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.MotionEvent
@@ -37,12 +36,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Space
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import java.io.File
-import java.util.LinkedHashMap
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
@@ -83,9 +80,6 @@ class FloatingWindowService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var playRunnable: Runnable? = null
-    private var uiUpdateRunnable: Runnable? = null // ★ 独立 UI 刷新器
-    private var lastUiUpdateMs = 0L
-    private var lastRenderedNoteIndex = -1
 
     private val appSheetsPath = "/storage/emulated/0/SkyMusic-OneStar/AppSheets"
     private val localSheetsPath = "/storage/emulated/0/SkyMusic-OneStar/LocalSheets"
@@ -103,7 +97,7 @@ class FloatingWindowService : Service() {
 
     private lateinit var playBgDrawable: GradientDrawable
     private lateinit var pauseBgDrawable: GradientDrawable
-    
+
     private var autoLayoutEnabled = true
     private var calibrationToggleBtn: Button? = null
     private var calibrationViews = mutableListOf<TextView>()
@@ -125,6 +119,23 @@ class FloatingWindowService : Service() {
     private var themeDivider = "#24FFFFFF"
     private var themeTextMain = "#F8FAFC"
     private var themeTextSoft = "#94A3B8"
+
+    // ★ Choreographer 相关
+    private val uiChoreographer = Choreographer.getInstance()
+    private val uiFrameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (isPlaying) {
+                updatePlayerUI(syncSeekBar = true)
+                uiChoreographer.postFrameCallback(this)
+            }
+        }
+    }
+
+    // 演奏线程和时间
+    private var playbackThread: Thread? = null
+    @Volatile private var playbackStartTime = 0L
+    @Volatile private var playbackStartIndex = 0
+    @Volatile private var playbackProgressMs = 0L
 
     companion object {
         private const val CHANNEL_ID = "skymusic_floating_channel"
@@ -259,6 +270,7 @@ class FloatingWindowService : Service() {
     private fun totalDurationMs(): Long = if (songData.isEmpty()) 0L else songData.last().first.coerceAtLeast(0L)
 
     private fun currentTimeMs(): Long {
+        if (isPlaying) return playbackProgressMs
         if (songData.isEmpty()) return 0L
         val idx = currentIndex.coerceIn(0, songData.size - 1)
         return songData[idx].first.coerceAtLeast(0L)
@@ -286,10 +298,7 @@ class FloatingWindowService : Service() {
     }
 
     private fun showJumpToNoteDialog() {
-        if (songData.isEmpty()) {
-            Toast.makeText(this, "暂无音符数据", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (songData.isEmpty()) { Toast.makeText(this, "暂无音符数据", Toast.LENGTH_SHORT).show(); return }
         val maxNote = songData.size
         val dialogTheme = ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         val input = EditText(dialogTheme).apply {
@@ -299,8 +308,7 @@ class FloatingWindowService : Service() {
             setSelection(text?.length ?: 0)
         }
         val container = FrameLayout(dialogTheme).apply {
-            setPadding(dp(20f), dp(12f), dp(20f), dp(4f))
-            addView(input)
+            setPadding(dp(20f), dp(12f), dp(20f), dp(4f)); addView(input)
         }
         val dialog = AlertDialog.Builder(dialogTheme)
             .setTitle("跳转到指定音符")
@@ -595,7 +603,6 @@ class FloatingWindowService : Service() {
 
         val dm = resources.displayMetrics
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        // 使用新的宽度计算方法
         playerParams.width = calcPlayerWidth(dm.widthPixels, land)
         playerParams.height = WindowManager.LayoutParams.WRAP_CONTENT
         clampWindowParams(playerParams, dm.widthPixels, dm.heightPixels)
@@ -641,8 +648,10 @@ class FloatingWindowService : Service() {
     private fun updatePlayerUI(syncSeekBar: Boolean = true, force: Boolean = false) {
         if (!isPlayerMode || !this::floatView.isInitialized) return
         val total = songData.size
+        val durMs = totalDurationMs()
+        // 采用高精度物理进度
+        val curMs = if (isPlaying) playbackProgressMs else currentTimeMs()
         val displayNote = if (total == 0) 0 else (currentIndex + 1).coerceIn(1, total)
-        val curMs = currentTimeMs(); val durMs = totalDurationMs()
 
         if (this::tvNoteProgress.isInitialized) {
             tvNoteProgress.text = "$displayNote/$total 音符 ↴"
@@ -662,9 +671,14 @@ class FloatingWindowService : Service() {
 
         val sp = FloatingWindowHelpers.formatSpeed(currentSpeed)
         if (isPlaying) { 
-            tvStatus.text = "▶ 播放中  |  $sp"; btnPlayPause.text = "⏸"; btnPlayPause.background = pauseBgDrawable 
+            // 去除了 emoji，用文本标示
+            tvStatus.text = "播放中 | $sp"
+            btnPlayPause.text = "II" // 暂停符号文本化
+            btnPlayPause.background = pauseBgDrawable 
         } else { 
-            tvStatus.text = "暂停  |  $sp"; btnPlayPause.text = "▶"; btnPlayPause.background = playBgDrawable 
+            tvStatus.text = "暂停 | $sp"
+            btnPlayPause.text = "▶" 
+            btnPlayPause.background = playBgDrawable 
         }
     }
 
@@ -684,7 +698,15 @@ class FloatingWindowService : Service() {
 
     private fun togglePlayback() {
         if (songData.isEmpty() || !checkAccessibility()) return
-        if (isPlaying) stopPlayback() else { if (currentIndex >= songData.size) currentIndex = 0; startPlayback() }
+        if (isPlaying) {
+            stopPlayback()
+        } else {
+            if (currentIndex >= songData.size) currentIndex = 0
+            // 恢复播放时，调整起始时间
+            playbackStartTime = SystemClock.uptimeMillis() - currentTimeMs()
+            playbackStartIndex = currentIndex
+            startPlayback()
+        }
         updatePlayerUI(force = true)
     }
 
@@ -694,63 +716,64 @@ class FloatingWindowService : Service() {
         if (isPlaying) { stopPlayback(); startPlayback() } else updatePlayerUI(syncSeekBar = false, force = true)
     }
 
+    // ★ 完美重构的演奏方法
     private fun startPlayback() {
         if (songData.isEmpty() || currentIndex >= songData.size) return
         isPlaying = true
         
-        val startTime = SystemClock.uptimeMillis()
-        val startIndex = currentIndex
-        
-        // ★ 启动 60fps 超丝滑 UI 刷新线程
-        uiUpdateRunnable = object : Runnable {
-            override fun run() {
-                if (isPlaying) {
-                    updatePlayerUI(syncSeekBar = true)
-                    handler.postDelayed(this, 100) // 100ms 刷新一次，看起来极其丝滑
-                }
-            }
-        }
-        handler.post(uiUpdateRunnable!!)
+        playbackStartTime = SystemClock.uptimeMillis() - currentTimeMs() // 考虑从断点恢复
+        playbackStartIndex = currentIndex
 
-        val playThread = Thread {
-            var idx = startIndex
-            var lastPlayedTime = -1L
+        // ★ 启动 Choreographer 帧同步刷新
+        uiChoreographer.postFrameCallback(uiFrameCallback)
+
+        // 演奏线程
+        playbackThread = Thread {
+            var idx = playbackStartIndex
             
             while (isPlaying && idx < songData.size) {
                 val note = songData[idx]
-                val targetTime = startTime + note.first
+                val targetTime = playbackStartTime + note.first
                 val currentTime = SystemClock.uptimeMillis()
-                
-                if (currentTime < targetTime) {
-                    if (targetTime - currentTime > 5) {
-                        try { Thread.sleep(targetTime - currentTime - 2) } catch (e: InterruptedException) { break }
+                val waitTime = targetTime - currentTime
+
+                if (waitTime > 0) {
+                    if (waitTime > 3) {
+                        try { Thread.sleep(waitTime - 2) } catch (e: InterruptedException) { break }
+                    } else {
+                        while (SystemClock.uptimeMillis() < targetTime) {
+                            // 自旋
+                        }
                     }
                     continue
                 }
-                
+
+                // 更新物理进度
+                playbackProgressMs = (currentTime - playbackStartTime).coerceIn(0L, totalDurationMs())
+
+                // 收集同一时间点音符
                 val currentT = note.first
-                if (currentT != lastPlayedTime) {
-                    lastPlayedTime = currentT
-                    val pts = mutableListOf<Pair<Float, Float>>()
-                    var sameTimeIdx = idx
-                    while (sameTimeIdx < songData.size && songData[sameTimeIdx].first == currentT) {
-                        val p = keyPositions.getOrNull(songData[sameTimeIdx].second)
-                        if (p != null && p.first != -1f) pts.add(p)
-                        sameTimeIdx++
-                    }
-                    if (pts.isNotEmpty()) SkyAccessibilityService.instance?.clickPoints(pts)
-                    idx = sameTimeIdx
-                } else {
-                    idx++
+                val pts = mutableListOf<Pair<Float, Float>>()
+                var sameTimeIdx = idx
+                while (sameTimeIdx < songData.size && songData[sameTimeIdx].first == currentT) {
+                    val p = keyPositions.getOrNull(songData[sameTimeIdx].second)
+                    if (p != null && p.first != -1f) pts.add(p)
+                    sameTimeIdx++
+                }
+
+                if (pts.isNotEmpty()) {
+                    SkyAccessibilityService.instance?.clickPoints(pts)
                 }
                 
+                idx = sameTimeIdx
                 currentIndex = idx
             }
-            
-            if (isPlaying) handler.post { resetPlayState() }
+
+            if (isPlaying) {
+                handler.post { resetPlayState() }
+            }
         }
-        
-        playThread.start()
+        playbackThread?.start()
     }
 
     private fun resetPlayState() {
@@ -763,8 +786,10 @@ class FloatingWindowService : Service() {
 
     private fun stopPlayback() {
         isPlaying = false
-        playRunnable?.let { handler.removeCallbacks(it) }; playRunnable = null
-        uiUpdateRunnable?.let { handler.removeCallbacks(it) }; uiUpdateRunnable = null // ★ 停止 60fps 刷新
+        playbackThread?.interrupt()
+        playbackThread = null
+        // 移除帧回调
+        uiChoreographer.removeFrameCallback(uiFrameCallback)
     }
 
     private fun directLoadLocalFile(file: File) {
@@ -860,14 +885,14 @@ class FloatingWindowService : Service() {
         }
 
         val btnSave = Button(this).apply { 
-            text = "✔ 保存"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); 
+            text = "保存"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); 
             background = GradientDrawable().apply { setColor(Color.parseColor("#34D399")); cornerRadius = 8f }; 
             setOnClickListener {
                 saveKeyPositions(mode); keyMode = mode; prefs.edit().putInt("key_mode", mode).apply(); exitCalibration(); Toast.makeText(this@FloatingWindowService, "已保存", Toast.LENGTH_SHORT).show()
             } 
         }
         val btnCancel = Button(this).apply { 
-            text = "✖ 取消"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); 
+            text = "取消"; setTextColor(Color.WHITE); textSize = 12f; setPadding((15 * density).toInt(), (8 * density).toInt(), (15 * density).toInt(), (8 * density).toInt()); 
             background = GradientDrawable().apply { setColor(Color.parseColor("#F87171")); cornerRadius = 8f }; 
             setOnClickListener { loadKeyPositions(); exitCalibration() } 
         }
