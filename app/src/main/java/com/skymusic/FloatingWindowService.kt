@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.text.SpannableStringBuilder
@@ -44,7 +45,6 @@ import java.io.File
 import java.util.LinkedHashMap
 import kotlin.concurrent.thread
 import kotlin.math.abs
-import android.os.SystemClock
 
 class FloatingWindowService : Service() {
 
@@ -83,6 +83,7 @@ class FloatingWindowService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var playRunnable: Runnable? = null
+    private var uiUpdateRunnable: Runnable? = null // ★ 独立 UI 刷新器
     private var lastUiUpdateMs = 0L
     private var lastRenderedNoteIndex = -1
 
@@ -206,7 +207,7 @@ class FloatingWindowService : Service() {
         (screenW * if (land) 0.38f else 0.62f).toInt().coerceIn(dp(220f), dp(440f))
 
     private fun calcPlayerWidth(screenW: Int, land: Boolean): Int =
-        (screenW * if (land) 0.38f else 0.60f).toInt().coerceIn(dp(230f), dp(420f))
+        (screenW * if (land) 0.42f else 0.66f).toInt().coerceIn(dp(250f), dp(460f))
 
     private fun clampWindowParams(params: WindowManager.LayoutParams, screenW: Int, screenH: Int) {
         val w = if (params.width > 0) params.width else dp(ballSizeDp)
@@ -369,7 +370,7 @@ class FloatingWindowService : Service() {
             val pw = calcPlayerWidth(dm.widthPixels, land)
             playerParams = WindowManager.LayoutParams(
                 pw, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.START; x = ((dm.widthPixels - pw) / 2).coerceAtLeast(0); y = (dm.heightPixels - dp(165f)).coerceAtLeast(0) }
+            ).apply { gravity = Gravity.TOP or Gravity.START; x = ((dm.widthPixels - pw) / 2).coerceAtLeast(0); y = (dm.heightPixels - dp(140f)).coerceAtLeast(0) }
 
             windowManager.addView(floatView, ballParams)
             showMiniBall()
@@ -531,8 +532,6 @@ class FloatingWindowService : Service() {
         item("默认键位", "当前 ${keyMode} 键") { keyMode = if (keyMode == 15) 9 else 15; prefs.edit().putInt("key_mode", keyMode).apply(); loadKeyPositions(); refreshSettingsKeepScroll() }
 
         sectionTitle("演奏")
-        
-        // ★ 将默认倍速替换为滑杆
         listContainer.addView(uiBuilder.buildSpeedSliderRow(
             defaultSpeed = defaultSpeed,
             textMainColor = mainColor,
@@ -596,9 +595,8 @@ class FloatingWindowService : Service() {
 
         val dm = resources.displayMetrics
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val maxWidthPx = if (land) dp(240f) else dp(280f) 
-        val targetWidth = if (land) (dm.widthPixels * 0.40f).toInt() else (dm.widthPixels * 0.60f).toInt()
-        playerParams.width = Math.min(targetWidth, maxWidthPx)
+        // 使用新的宽度计算方法
+        playerParams.width = calcPlayerWidth(dm.widthPixels, land)
         playerParams.height = WindowManager.LayoutParams.WRAP_CONTENT
         clampWindowParams(playerParams, dm.widthPixels, dm.heightPixels)
         updatePanelAlphaColor(panelAlpha)
@@ -642,27 +640,32 @@ class FloatingWindowService : Service() {
 
     private fun updatePlayerUI(syncSeekBar: Boolean = true, force: Boolean = false) {
         if (!isPlayerMode || !this::floatView.isInitialized) return
-        val now = System.currentTimeMillis()
-        if (!force && now - lastUiUpdateMs < 55L && currentIndex == lastRenderedNoteIndex) return
-        lastUiUpdateMs = now
-
         val total = songData.size
         val displayNote = if (total == 0) 0 else (currentIndex + 1).coerceIn(1, total)
         val curMs = currentTimeMs(); val durMs = totalDurationMs()
 
-        if (this::tvNoteProgress.isInitialized && (force || displayNote != lastRenderedNoteIndex)) {
+        if (this::tvNoteProgress.isInitialized) {
             tvNoteProgress.text = "$displayNote/$total 音符 ↴"
-            lastRenderedNoteIndex = displayNote
         }
-        if (this::tvTimeProgress.isInitialized) tvTimeProgress.text = "${FloatingWindowHelpers.formatDurationMs(curMs)}/${FloatingWindowHelpers.formatDurationMs(durMs)}"
+        if (this::tvTimeProgress.isInitialized) {
+            tvTimeProgress.text = "${FloatingWindowHelpers.formatDurationMs(curMs)}/${FloatingWindowHelpers.formatDurationMs(durMs)}"
+        }
         if (syncSeekBar && this::seekBar.isInitialized) {
-            if (durMs > 0L) { seekBar.max = durMs.toInt().coerceAtLeast(1); seekBar.progress = curMs.toInt().coerceIn(0, seekBar.max) } 
-            else { seekBar.max = 100; seekBar.progress = if (total <= 1) 0 else (currentIndex.toFloat() / (total - 1) * 100).toInt() }
+            if (durMs > 0L) { 
+                seekBar.max = durMs.toInt().coerceAtLeast(1)
+                seekBar.progress = curMs.toInt().coerceIn(0, seekBar.max)
+            } else { 
+                seekBar.max = 100
+                seekBar.progress = if (total <= 1) 0 else (currentIndex.toFloat() / (total - 1) * 100).toInt()
+            }
         }
 
         val sp = FloatingWindowHelpers.formatSpeed(currentSpeed)
-        if (isPlaying) { tvStatus.text = "▶ 播放中  |  $sp"; btnPlayPause.text = "⏸"; btnPlayPause.background = pauseBgDrawable } 
-        else { tvStatus.text = "暂停  |  $sp"; btnPlayPause.text = "▶"; btnPlayPause.background = playBgDrawable }
+        if (isPlaying) { 
+            tvStatus.text = "▶ 播放中  |  $sp"; btnPlayPause.text = "⏸"; btnPlayPause.background = pauseBgDrawable 
+        } else { 
+            tvStatus.text = "暂停  |  $sp"; btnPlayPause.text = "▶"; btnPlayPause.background = playBgDrawable 
+        }
     }
 
     private fun checkAccessibility(): Boolean {
@@ -698,7 +701,17 @@ class FloatingWindowService : Service() {
         val startTime = SystemClock.uptimeMillis()
         val startIndex = currentIndex
         
-        // 使用纯后台线程，彻底摆脱 Handler 的阻塞
+        // ★ 启动 60fps 超丝滑 UI 刷新线程
+        uiUpdateRunnable = object : Runnable {
+            override fun run() {
+                if (isPlaying) {
+                    updatePlayerUI(syncSeekBar = true)
+                    handler.postDelayed(this, 100) // 100ms 刷新一次，看起来极其丝滑
+                }
+            }
+        }
+        handler.post(uiUpdateRunnable!!)
+
         val playThread = Thread {
             var idx = startIndex
             var lastPlayedTime = -1L
@@ -709,49 +722,32 @@ class FloatingWindowService : Service() {
                 val currentTime = SystemClock.uptimeMillis()
                 
                 if (currentTime < targetTime) {
-                    // 高精度等待，确保音符严格按照时间点触发
                     if (targetTime - currentTime > 5) {
                         try { Thread.sleep(targetTime - currentTime - 2) } catch (e: InterruptedException) { break }
                     }
                     continue
                 }
                 
-                // 收集同一时间点的音符（和弦）
                 val currentT = note.first
                 if (currentT != lastPlayedTime) {
                     lastPlayedTime = currentT
                     val pts = mutableListOf<Pair<Float, Float>>()
-                    
-                    // 向后遍历属于同一时间点的音符
                     var sameTimeIdx = idx
                     while (sameTimeIdx < songData.size && songData[sameTimeIdx].first == currentT) {
                         val p = keyPositions.getOrNull(songData[sameTimeIdx].second)
-                        if (p != null && p.first != -1f) {
-                            pts.add(p)
-                        }
+                        if (p != null && p.first != -1f) pts.add(p)
                         sameTimeIdx++
                     }
-                    
-                    if (pts.isNotEmpty()) {
-                        // ★ 调用无障碍服务进行绝对精准的点击
-                        SkyAccessibilityService.instance?.clickPoints(pts)
-                    }
+                    if (pts.isNotEmpty()) SkyAccessibilityService.instance?.clickPoints(pts)
                     idx = sameTimeIdx
                 } else {
                     idx++
                 }
                 
-                // 更新当前索引与 UI
                 currentIndex = idx
-                if (currentIndex % 10 == 0 || currentIndex >= songData.size) {
-                    handler.post { updatePlayerUI() }
-                }
             }
             
-            // 播放结束
-            if (isPlaying) {
-                handler.post { resetPlayState() }
-            }
+            if (isPlaying) handler.post { resetPlayState() }
         }
         
         playThread.start()
@@ -766,7 +762,9 @@ class FloatingWindowService : Service() {
     }
 
     private fun stopPlayback() {
-        isPlaying = false; playRunnable?.let { handler.removeCallbacks(it) }; playRunnable = null
+        isPlaying = false
+        playRunnable?.let { handler.removeCallbacks(it) }; playRunnable = null
+        uiUpdateRunnable?.let { handler.removeCallbacks(it) }; uiUpdateRunnable = null // ★ 停止 60fps 刷新
     }
 
     private fun directLoadLocalFile(file: File) {
@@ -789,7 +787,6 @@ class FloatingWindowService : Service() {
         }
     }
 
-    // ★ 核心修复：自动对齐精准适配各个屏幕（特别是9键的错位问题）
     private fun startCalibration(mode: Int = keyMode) {
         if (!this::floatView.isInitialized) return
         floatView.visibility = View.GONE; floatView.removeAllViews()
@@ -802,14 +799,11 @@ class FloatingWindowService : Service() {
         calibrationBtnContainer?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationBtnContainer = null
 
-        // ★ 调用我们拆分出来的精准计算器
         val layoutInfo = KeyLayoutCalculator.getLayout(mode, resources)
         val stepX = layoutInfo.stepX
         val stepY = layoutInfo.stepY
 
         loadKeyPositions(mode)
-
-        // 如果从来没校准过（或数据丢失），直接使用计算器给的最优坐标
         if (keyPositions.isEmpty() || keyPositions[0].first < 0f) {
             keyPositions.clear()
             keyPositions.addAll(layoutInfo.positions)
@@ -839,12 +833,10 @@ class FloatingWindowService : Service() {
                             val cx = (lp.x + half).toFloat(); val cy = (lp.y + half).toFloat()
                             keyPositions[i] = Pair(cx, cy)
                             
-                            // 如果是第一个点，且开启了自动对齐，带动全局平移
                             if (i == 0 && autoLayoutEnabled) {
                                 for (j in 1 until mode) {
                                     val col = j % cols
                                     val row = j / cols
-                                    // ★ 直接使用计算器提供的完美步长
                                     val nx = cx + col * stepX
                                     val ny = cy + row * stepY
                                     keyPositions[j] = Pair(nx, ny)
@@ -862,7 +854,6 @@ class FloatingWindowService : Service() {
             windowManager.addView(dot, lp); calibrationViews.add(dot)
         }
 
-        // ================= 底部按钮容器 =================
         calibrationBtnContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)

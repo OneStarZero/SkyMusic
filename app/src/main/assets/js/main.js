@@ -85,35 +85,25 @@ document.addEventListener('DOMContentLoaded', () => {
 // ==========================================
 function renderPermissionUI() {
     if (typeof window.AndroidBridge === 'undefined') return;
-
-    // 防止重复创建
     if (document.getElementById('topPermissionGroup')) return;
 
     const group = document.createElement('div');
     group.id = 'topPermissionGroup';
     group.className = 'top-permission-group';
 
-    // 1. 悬浮窗权限按钮
+    // 胶囊按钮结构
     const btnOverlay = document.createElement('div');
-    btnOverlay.className = 'top-perm-btn';
-    btnOverlay.title = "悬浮窗权限";
-    btnOverlay.onclick = () => {
-        try { window.AndroidBridge.openOverlaySettings(); } catch(e){}
-    };
+    btnOverlay.className = 'top-perm-capsule';
+    btnOverlay.onclick = () => { try { window.AndroidBridge.openOverlaySettings(); } catch(e){} };
 
-    // 2. 无障碍权限按钮
     const btnA11y = document.createElement('div');
-    btnA11y.className = 'top-perm-btn';
-    btnA11y.title = "无障碍权限";
-    btnA11y.onclick = () => {
-        try { window.AndroidBridge.openAccessibilitySettings(); } catch(e){}
-    };
+    btnA11y.className = 'top-perm-capsule';
+    btnA11y.onclick = () => { try { window.AndroidBridge.openAccessibilitySettings(); } catch(e){} };
 
     group.appendChild(btnOverlay);
     group.appendChild(btnA11y);
     document.body.appendChild(group);
 
-    // 状态检测与渲染
     function updateStatus() {
         let hasOverlay = false, hasA11y = false;
         try {
@@ -121,20 +111,16 @@ function renderPermissionUI() {
             hasA11y = window.AndroidBridge.checkAccessibilityPermission ? window.AndroidBridge.checkAccessibilityPermission() : false;
         } catch (e) {}
 
-        btnOverlay.textContent = hasOverlay ? '✓' : '✕';
-        btnOverlay.className = `top-perm-btn ${hasOverlay ? 'permitted' : 'denied'}`;
+        // ★ 使用 Unicode 字符 ✓ 和 ✕，不再使用 Emoji
+        btnOverlay.innerHTML = hasOverlay ? '✓ 悬浮窗' : '✕ 悬浮窗';
+        btnOverlay.className = `top-perm-capsule ${hasOverlay ? 'permitted' : 'denied'}`;
 
-        btnA11y.textContent = hasA11y ? '✓' : '✕';
-        btnA11y.className = `top-perm-btn ${hasA11y ? 'permitted' : 'denied'}`;
+        btnA11y.innerHTML = hasA11y ? '✓ 无障碍' : '✕ 无障碍';
+        btnA11y.className = `top-perm-capsule ${hasA11y ? 'permitted' : 'denied'}`;
     }
 
-    // 初始化状态
     updateStatus();
-    
-    // 当从设置页回到 App 时，刷新状态
     window.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-            updateStatus();
-        }
+        if (document.visibilityState === 'visible') updateStatus();
     });
 }

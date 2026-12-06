@@ -96,7 +96,7 @@ function ensureSheetImageButton(container, onClick) {
         btn.type = 'button';
         btn.className = 'action-btn btn-image';
         btn.setAttribute('data-role', 'sheet-image');
-        btn.textContent = '🖼️ 生成谱面图片';
+        btn.textContent = '❖ 生成谱面图片';
         container.appendChild(btn);
     }
     btn.onclick = (e) => {

@@ -79,6 +79,7 @@ internal class FloatingWindowUiBuilder(
         val wrap = FrameLayout(context).apply {
             background = shapeDrawable(Color.parseColor("#CC0F172A"), cornerRadiusDp = 22f, strokeWidthDp = 1f, strokeColor = Color.parseColor("#33FFFFFF"))
             layoutParams = FrameLayout.LayoutParams(-1, -1)
+            clipToOutline = true // 开启圆角裁切
         }
         wrap.addView(ball)
         playAppearAnimation(wrap)
@@ -114,13 +115,14 @@ internal class FloatingWindowUiBuilder(
     ): PanelViews {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            // ★ 强制全局圆角：根容器
+            // ★ 根容器只负责整体圆角，开启 clipToOutline 裁切内部
             background = shapeDrawable(
                 fillColor = theme.bgPanelColor,
-                cornerRadiusDp = 16f,
+                cornerRadiusDp = 18f, // 全局圆角幅度
                 strokeWidthDp = 1f,
                 strokeColor = Color.parseColor("#38FFFFFF")
             )
+            clipToOutline = true 
             layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
 
@@ -128,11 +130,8 @@ internal class FloatingWindowUiBuilder(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14f), dp(10f), dp(10f), dp(10f))
-            // ★ 强制全局圆角：顶部栏配合父容器做圆角裁剪
-            background = shapeDrawable(
-                fillColor = theme.topBarColor,
-                cornerRadiusDp = 16f
-            )
+            // 内部不再设置圆角，交由 root 统一裁切
+            background = shapeDrawable(fillColor = theme.topBarColor)
         }
         val titleText = marqueeText(
             text = theme.pageTitle,
@@ -177,15 +176,10 @@ internal class FloatingWindowUiBuilder(
 
         val bottom = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            // ★ 强制全局圆角：底部栏
-            background = shapeDrawable(
-                fillColor = theme.bottomBarColor,
-                cornerRadiusDp = 16f
-            )
+            background = shapeDrawable(fillColor = theme.bottomBarColor)
             layoutParams = LinearLayout.LayoutParams(-1, dp(48f))
         }
         
-        // ★ 修复乱码：全部替换为标准 Unicode 字符
         fun navItem(icon: String, label: String, targetPage: Int): LinearLayout {
             val active = theme.currentPage == targetPage
             val fg = if (active) theme.accentColor else theme.textSoftColor
@@ -215,7 +209,6 @@ internal class FloatingWindowUiBuilder(
                 })
             }
         }
-        // 使用 ♫（音符）, ✈（飞机）, ⚙（齿轮）替代可能导致方框的字符
         bottom.addView(navItem("♫", "本地", 0))
         bottom.addView(navItem("✈", "发送", 1))
         bottom.addView(navItem("⚙", "设置", 2))
@@ -225,7 +218,6 @@ internal class FloatingWindowUiBuilder(
         return PanelViews(root, titleText, scrollView, listContainer)
     }
 
-    // ★ 新增：倍速滑杆组件（供设置页使用）
     fun buildSpeedSliderRow(
         defaultSpeed: Float,
         textMainColor: Int,
@@ -252,7 +244,7 @@ internal class FloatingWindowUiBuilder(
         row.addView(top)
 
         val sb = SeekBar(context).apply {
-            max = 25 // 0.5 ~ 3.0 (步长 0.1)
+            max = 25
             progress = ((defaultSpeed - 0.5f) / 0.1f).toInt().coerceIn(0, 25)
             layoutParams = LinearLayout.LayoutParams(-1, dp(22f)).apply { topMargin = dp(4f) }
             setOnTouchListener { _, event ->
@@ -384,13 +376,16 @@ internal class FloatingWindowUiBuilder(
     ): PlayerViews {
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            // ★ 全局圆角
             background = shapeDrawable(
                 fillColor = theme.bgPanelColor,
-                cornerRadiusDp = 16f, 
+                cornerRadiusDp = 18f, 
                 strokeWidthDp = 1f,
                 strokeColor = Color.parseColor("#38FFFFFF")
             )
-            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            clipToOutline = true
+            // ★ 变扁设计：上下 padding 从 10dp 减为 6dp
+            setPadding(dp(14f), dp(6f), dp(14f), dp(6f))
             layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
 
@@ -400,14 +395,14 @@ internal class FloatingWindowUiBuilder(
                 theme.infoLine,
                 theme.textSoftColor,
                 10.5f,
-                pad = intArrayOf(0, dp(2f), 0, dp(2f))
+                pad = intArrayOf(0, dp(1f), 0, dp(1f))
             )
         )
 
         val statusRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2f), 0, dp(2f))
+            setPadding(0, dp(1f), 0, dp(1f))
         }
         val tvStatus = marqueeText("", theme.accentColor, 11f, lp = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6f) })
         val tvNoteProgress = TextView(context).apply {
@@ -415,7 +410,7 @@ internal class FloatingWindowUiBuilder(
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             setSingleLine(true)
-            setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
+            setPadding(dp(6f), dp(1f), dp(6f), dp(1f))
             background = shapeDrawable(Color.parseColor("#2A38BDF8"), cornerRadiusDp = 4f)
             setOnClickListener {
                 it.animate().scaleX(0.92f).scaleY(0.92f).setDuration(70).withEndAction {
@@ -431,7 +426,7 @@ internal class FloatingWindowUiBuilder(
         val progressRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2f), 0, dp(2f))
+            setPadding(0, dp(1f), 0, dp(1f))
         }
         val seekBar = SeekBar(context).apply {
             max = if (theme.totalDurationMs > 0L) theme.totalDurationMs.toInt().coerceAtLeast(1) else 100
@@ -459,7 +454,7 @@ internal class FloatingWindowUiBuilder(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, dp(34f)).apply { topMargin = dp(4f) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(32f)).apply { topMargin = dp(2f) }
         }
         val btnPlayPause = Button(context).apply {
             text = "▶"
@@ -501,7 +496,7 @@ internal class FloatingWindowUiBuilder(
         val speed = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3f), dp(2f), dp(3f), dp(2f))
+            setPadding(dp(3f), dp(1f), dp(3f), dp(1f))
             background = shapeDrawable(
                 fillColor = Color.parseColor("#55090D16"),
                 cornerRadiusDp = 8f,
