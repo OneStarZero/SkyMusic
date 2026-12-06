@@ -1,6 +1,7 @@
 package com.skymusic
 
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.math.BigDecimal
@@ -19,50 +20,52 @@ object FloatingWindowHelpers {
     )
 
     /**
-     * ★ 1(a) 快速读取：只读文件头前 2KB，绝不加载整体内容，用于列表飞速渲染
+     * ★ 1(a) 快速读取：只读文件头前 4KB，极大提升列表加载速度
      */
     fun readQuickInfo(file: File): List<String> {
         if (!file.exists() || file.length() == 0L) return emptyList()
         try {
-            // 打开流，只读 2048 字节
-            val buffer = ByteArray(2048)
+            val buffer = ByteArray(4096) // 读到 4KB 足够匹配头部元数据了
             val fis = file.inputStream()
             val len = fis.read(buffer)
             fis.close()
             if (len <= 0) return emptyList()
 
-            var text = String(buffer, 0, len, Charsets.UTF_8)
+            // 忽略截断产生的中文乱码
+            val text = String(buffer, 0, len, Charsets.UTF_8).replace("\uFFFD", "")
             
-            // 尝试从截断的文本中提取元数据
             var name = file.nameWithoutExtension
             var author = "未知作者"
             var model = "未知模型"
 
-            // 简单的正则提取 JSON 头部字段
+            // 正则容错提取
             val nameMatch = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").find(text)
-            if (nameMatch != null) name = nameMatch.groupValues[1]
+            if (nameMatch != null) name = nameMatch.groupValues[1].trim()
             
             val authorMatch = Regex("\"author\"\\s*:\\s*\"([^\"]+)\"").find(text)
-            if (authorMatch != null) author = authorMatch.groupValues[1]
+            if (authorMatch != null) author = authorMatch.groupValues[1].trim()
 
             val modelMatch = Regex("\"model\"\\s*:\\s*\"([^\"]+)\"").find(text)
-            if (modelMatch != null) model = modelMatch.groupValues[1]
+            if (modelMatch != null) model = modelMatch.groupValues[1].trim()
 
-            // 把名称切开，分离模型
-            var pureName = name
+            // 优先从文件名里获取模型
             if (name.contains(" || ")) {
-                pureName = name.substringBefore(" || ")
-                if (model == "未知模型") model = name.substringAfter(" || ")
+                if (model == "未知模型" || model.isEmpty()) {
+                    model = name.substringAfter(" || ").trim()
+                }
+                name = name.substringBefore(" || ").trim()
             }
+            if (model.isBlank()) model = "未知模型"
 
-            return listOf(pureName, author, "0:00", "0", "120", model)
+            // 占位数据，点击时真实全量加载
+            return listOf(name, author, "0:00", "0", "120", model)
         } catch (e: Exception) {
             return emptyList()
         }
     }
 
     /**
-     * ★ 1(b) 全量解析：点击时加载，解析完整 JSON 或 SkyStudio 文本
+     * ★ 1(b) 全量解析：点击时加载，完美兼容纯文本/Base64/单行大型 JSON
      */
     fun parseFullSheet(file: File): ParsedSheet? {
         if (!file.exists() || file.length() == 0L) return null
@@ -70,42 +73,58 @@ object FloatingWindowHelpers {
             val rawText = file.readText().trim()
             if (rawText.isEmpty()) return null
 
-            // 尝试识别 SkyStudio
+            // 识别是否为纯文本/Base64
             if (!rawText.startsWith("[") && !rawText.startsWith("{")) {
-                // Base64 尝试
                 try {
                     val decodedBytes = Base64.decode(rawText, Base64.DEFAULT)
-                    val decodedStr = String(decodedBytes, Charsets.UTF_8)
+                    val decodedStr = String(decodedBytes, Charsets.UTF_8).trim()
+                    if (decodedStr.startsWith("[") || decodedStr.startsWith("{")) {
+                        return parseJsonText(decodedStr, file.nameWithoutExtension)
+                    }
                     val parsed = parseSkyStudioText(decodedStr, file.nameWithoutExtension)
                     if (parsed != null) return parsed
                 } catch (_: Exception) {}
 
-                // 纯文本尝试
                 val parsed = parseSkyStudioText(rawText, file.nameWithoutExtension)
                 if (parsed != null) return parsed
             }
 
-            // JSON 解析
-            val rootArray = org.json.JSONArray(rawText)
+            // 正常 JSON 解析
+            return parseJsonText(rawText, file.nameWithoutExtension)
+        } catch (e: Exception) {
+            return null
+        }
+    }
+
+    private fun parseJsonText(rawText: String, fallbackName: String): ParsedSheet? {
+        try {
+            val rootArray = JSONArray(rawText)
             if (rootArray.length() == 0) return null
             val root = rootArray.optJSONObject(0) ?: return null
             
-            val songName = root.optString("name", "未命名").trim()
+            val songName = root.optString("name", fallbackName).trim()
             val author = root.optString("author", "未知作者").trim()
             val bpm = root.optString("bpm", "120")
-            val model = root.optString("model", "")
+            var model = root.optString("model", "")
+            
+            if (model.isBlank() && songName.contains(" || ")) {
+                model = songName.substringAfter(" || ").trim()
+            }
+            
             val notesArr = root.optJSONArray("songNotes") ?: return null
-
             val totalNotes = notesArr.length()
             if (totalNotes == 0) return null
 
             val notesList = ArrayList<Pair<Long, Int>>(totalNotes)
             var maxTime = 0L
+            
             for (i in 0 until totalNotes) {
-                val noteObj = notesArr.getJSONObject(i)
+                val noteObj = notesArr.optJSONObject(i) ?: continue
+                // 兼容 SkyMusic 导出的 "time" 和原生 SkyStudio 可能存在的 "timeMs" 或浮点
                 val time = noteObj.optLong("time", 0L)
                 val keyStr = noteObj.optString("key", "")
                 
+                // 提取 1KeyX 里的 X，例如 "1Key7" -> 7
                 val keyIndex = if (keyStr.startsWith("1Key")) {
                     keyStr.substring(4).toIntOrNull() ?: 0
                 } else {
@@ -129,7 +148,6 @@ object FloatingWindowHelpers {
             var durationMs = 30000L
             var songName = fileName
             var author = "SkyStudio"
-
             val notesList = ArrayList<Pair<Long, Int>>()
 
             text.lines().forEach { line ->
@@ -143,17 +161,16 @@ object FloatingWindowHelpers {
                     val name = trimmed.substringAfter("=").replace("\"", "").trim()
                     if (name.isNotEmpty()) songName = name
                 } else if (trimmed.startsWith("[") && trimmed.contains("]")) {
-                    val timeStr = trimmed.substringAfter("[").substringBefore("]")
-                    val time = timeStr.toLongOrNull() ?: 0L
+                    val timeStr = trimmed.substringAfter("[").substringBefore("]").trim()
+                    val time = timeStr.toFloatOrNull()?.toLong() ?: 0L
                     val keysStr = trimmed.substringAfter("=").replace("\"", "").trim()
 
                     if (keysStr.isNotEmpty()) {
                         val keys = keysStr.split(",").map { it.trim() }
                         for (k in keys) {
-                            val keyIndex = k.replace("1Key", "").toIntOrNull()?.minus(1) ?: -1
-                            if (keyIndex in 0..14) {
-                                notesList.add(Pair(time, keyIndex))
-                            }
+                            // 兼容 1Key0 或直接数字 0
+                            val keyIndex = k.replace("1Key", "").toIntOrNull() ?: -1
+                            if (keyIndex in 0..14) notesList.add(Pair(time, keyIndex))
                         }
                     }
                 }

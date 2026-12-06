@@ -352,7 +352,8 @@ class FloatingWindowService : Service() {
 
     private fun createFloatingWindow() {
         try {
-            floatView = FrameLayout(this).apply { setBackgroundColor(Color.TRANSPARENT) }
+            if (floatView == null) floatView = FrameLayout(this).apply { setBackgroundColor(Color.TRANSPARENT) }
+            
             val type = overlayWindowType()
             val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
 
@@ -360,22 +361,33 @@ class FloatingWindowService : Service() {
             val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val ballPx = dp(ballSizeDp)
 
-            panelParams = WindowManager.LayoutParams(
+            if (panelParams == null) panelParams = WindowManager.LayoutParams(
                 calcPanelWidth(dm.widthPixels, land), (dm.heightPixels * if (land) 0.62f else 0.50f).toInt(),
                 type, flags, PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.START; x = (dm.widthPixels * 0.06f).toInt(); y = (dm.heightPixels * 0.16f).toInt() }
 
-            ballParams = WindowManager.LayoutParams(
+            if (ballParams == null) ballParams = WindowManager.LayoutParams(
                 ballPx, ballPx, type, flags, PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.START; x = dp(18f); y = (dm.heightPixels * 0.25f).toInt() }
 
-            val pw = calcPlayerWidth(dm.widthPixels, land)
-            playerParams = WindowManager.LayoutParams(
-                pw, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.START; x = ((dm.widthPixels - pw) / 2).coerceAtLeast(0); y = (dm.heightPixels - dp(165f)).coerceAtLeast(0) }
+            if (playerParams == null) {
+                val pw = calcPlayerWidth(dm.widthPixels, land)
+                playerParams = WindowManager.LayoutParams(
+                    pw, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT
+                ).apply { gravity = Gravity.TOP or Gravity.START; x = ((dm.widthPixels - pw) / 2).coerceAtLeast(0); y = (dm.heightPixels - dp(165f)).coerceAtLeast(0) }
+            }
 
-            floatView?.let { windowManager.addView(it, ballParams) }
-            showMiniBall()
+            // ★ 安全挂载
+            val fv = floatView
+            val bp = ballParams
+            if (fv != null && bp != null) {
+                try {
+                    windowManager.addView(fv, bp)
+                } catch (e: Exception) {
+                    // 如果已经挂载过了，不重复挂载
+                }
+                showMiniBall()
+            }
         } catch (_: Exception) {
             Toast.makeText(this, "悬浮窗启动失败", Toast.LENGTH_SHORT).show()
             stopSelf()
@@ -415,7 +427,8 @@ class FloatingWindowService : Service() {
         floatView?.removeAllViews()
 
         val ballPx = dp(ballSizeDp)
-        ballParams?.width = ballPx; ballParams?.height = ballPx
+        ballParams?.width = ballPx
+        ballParams?.height = ballPx
         ballParams?.let { clampWindowParams(it, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) }
 
         val wrap = uiBuilder.buildMiniBall(c(themeAccent)) { v ->
@@ -423,9 +436,18 @@ class FloatingWindowService : Service() {
                 showFullPanel(currentPage, resetScroll = false)
             }.start()
         }
-        enableDrag(wrap, ballParams!!)
+        
+        // ★ 修复了 !! 导致的潜在空指针
+        val bp = ballParams
+        if (bp != null) {
+            enableDrag(wrap, bp)
+        }
         floatView?.addView(wrap)
-        ballParams?.let { windowManager.updateViewLayout(floatView, it) }
+        val fv = floatView
+        val bp2 = ballParams
+        if (fv != null && bp2 != null) {
+            windowManager.updateViewLayout(fv, bp2)
+        }
     }
 
     private fun captureCurrentScrollY() {
