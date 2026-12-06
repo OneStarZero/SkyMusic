@@ -46,7 +46,7 @@ import kotlin.math.abs
 class FloatingWindowService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private lateinit var floatView: FrameLayout
+    private var floatView: FrameLayout? = null
     private lateinit var uiBuilder: FloatingWindowUiBuilder
 
     private var isPlaying = false
@@ -54,7 +54,7 @@ class FloatingWindowService : Service() {
     private var songData = listOf<Pair<Long, Int>>()
     private val keyPositions = mutableListOf<Pair<Float, Float>>()
     private var currentSpeed = 1.0f
-    private var currentSongFile: File? = null // 记录当前加载的文件，用于退出卸载
+    private var currentSongFile: File? = null
 
     private var currentSongName = ""
     private var currentAuthor = ""
@@ -66,15 +66,15 @@ class FloatingWindowService : Service() {
     private var isMiniMode = true
     private var isPlayerMode = false
 
-    private lateinit var listContainer: LinearLayout
-    private lateinit var titleText: TextView
-    private lateinit var tvStatus: TextView
-    private lateinit var tvNoteProgress: TextView
-    private lateinit var tvTimeProgress: TextView
-    private lateinit var seekBar: SeekBar
-    private lateinit var btnPlayPause: Button
-    private lateinit var tvSpeed: TextView
-    private lateinit var scrollView: ScrollView
+    private var listContainer: LinearLayout? = null
+    private var titleText: TextView? = null
+    private var tvStatus: TextView? = null
+    private var tvNoteProgress: TextView? = null
+    private var tvTimeProgress: TextView? = null
+    private var seekBar: SeekBar? = null
+    private var btnPlayPause: Button? = null
+    private var tvSpeed: TextView? = null
+    private var scrollView: ScrollView? = null
 
     private var panelRootView: LinearLayout? = null
     private var playerRootView: LinearLayout? = null
@@ -86,9 +86,9 @@ class FloatingWindowService : Service() {
     private val appSheetsPath = "/storage/emulated/0/SkyMusic-OneStar/AppSheets"
     private val localSheetsPath = "/storage/emulated/0/SkyMusic-OneStar/LocalSheets"
 
-    private lateinit var panelParams: WindowManager.LayoutParams
-    private lateinit var ballParams: WindowManager.LayoutParams
-    private lateinit var playerParams: WindowManager.LayoutParams
+    private var panelParams: WindowManager.LayoutParams? = null
+    private var ballParams: WindowManager.LayoutParams? = null
+    private var playerParams: WindowManager.LayoutParams? = null
 
     private var currentPage = 0
     private var lastRenderedPage = -1
@@ -151,7 +151,7 @@ class FloatingWindowService : Service() {
             context = this, dp = ::dp, colorOf = ::c, playAppearAnimation = ::playAppearAnimation,
             buildTitleWithBlueModel = ::buildTitleWithBlueModel, captureScrollY = ::captureCurrentScrollY,
             onRequestDisallowIntercept = { disallow ->
-                if (this::scrollView.isInitialized) scrollView.requestDisallowInterceptTouchEvent(disallow)
+                scrollView?.requestDisallowInterceptTouchEvent(disallow)
             }
         )
 
@@ -339,14 +339,14 @@ class FloatingWindowService : Service() {
                 currentNotesCount = songData.size
                 currentDuration = FloatingWindowHelpers.calculateDuration(songData)
                 currentBpm = intent.getStringExtra("song_bpm") ?: "0"
-                if (!this::floatView.isInitialized) createFloatingWindow()
+                if (floatView == null) createFloatingWindow()
                 if (!isMiniMode && !isPlayerMode) {
                     currentPage = 1
                     showFullPanel(1, resetScroll = true)
                 }
             }
         }
-        if (!this::floatView.isInitialized) createFloatingWindow()
+        if (floatView == null) createFloatingWindow()
         return START_STICKY
     }
 
@@ -374,7 +374,7 @@ class FloatingWindowService : Service() {
                 pw, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.START; x = ((dm.widthPixels - pw) / 2).coerceAtLeast(0); y = (dm.heightPixels - dp(165f)).coerceAtLeast(0) }
 
-            windowManager.addView(floatView, ballParams)
+            floatView?.let { windowManager.addView(it, ballParams) }
             showMiniBall()
         } catch (_: Exception) {
             Toast.makeText(this, "悬浮窗启动失败", Toast.LENGTH_SHORT).show()
@@ -399,7 +399,7 @@ class FloatingWindowService : Service() {
                         val h = params.height.takeIf { it > 0 } ?: dp(ballSizeDp)
                         params.x = (ix + dx.toInt()).coerceIn(0, (dm.widthPixels - w).coerceAtLeast(0))
                         params.y = (iy + dy.toInt()).coerceIn(0, (dm.heightPixels - h).coerceAtLeast(0))
-                        windowManager.updateViewLayout(floatView, params)
+                        floatView?.let { windowManager.updateViewLayout(it, params) }
                     }
                     true
                 }
@@ -410,53 +410,51 @@ class FloatingWindowService : Service() {
     }
 
     private fun showMiniBall() {
-        if (!this::floatView.isInitialized) return
+        if (floatView == null || ballParams == null) return
         isMiniMode = true; isPlayerMode = false; panelRootView = null; playerRootView = null
-        floatView.removeAllViews()
+        floatView?.removeAllViews()
 
         val ballPx = dp(ballSizeDp)
-        ballParams.width = ballPx; ballParams.height = ballPx
-        clampWindowParams(ballParams, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        ballParams?.width = ballPx; ballParams?.height = ballPx
+        ballParams?.let { clampWindowParams(it, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) }
 
         val wrap = uiBuilder.buildMiniBall(c(themeAccent)) { v ->
             v.animate().scaleX(0.88f).scaleY(0.88f).setDuration(80).withEndAction {
                 showFullPanel(currentPage, resetScroll = false)
             }.start()
         }
-        enableDrag(wrap, ballParams)
-        floatView.addView(wrap)
-        windowManager.updateViewLayout(floatView, ballParams)
+        enableDrag(wrap, ballParams!!)
+        floatView?.addView(wrap)
+        ballParams?.let { windowManager.updateViewLayout(floatView, it) }
     }
 
     private fun captureCurrentScrollY() {
-        if (this::scrollView.isInitialized) lastScrollY = scrollView.scrollY
+        scrollView?.let { lastScrollY = it.scrollY }
     }
 
     private fun restoreScrollY() {
-        if (!this::scrollView.isInitialized) return
         val targetY = lastScrollY
-        scrollView.post { if (this::scrollView.isInitialized) scrollView.scrollTo(0, targetY) }
+        scrollView?.post { scrollView?.scrollTo(0, targetY) }
     }
 
     private fun addDivider() {
-        if (!this::listContainer.isInitialized) return
-        listContainer.addView(View(this).apply {
+        listContainer?.addView(View(this).apply {
             setBackgroundColor(c(themeDivider)); layoutParams = LinearLayout.LayoutParams(-1, 1)
         })
     }
 
     private fun showFullPanel(page: Int = 0, resetScroll: Boolean = false) {
-        if (!this::floatView.isInitialized) return
-        if (!isMiniMode && !isPlayerMode && this::scrollView.isInitialized && !resetScroll) lastScrollY = scrollView.scrollY
+        if (floatView == null) return
+        if (!isMiniMode && !isPlayerMode && scrollView != null && !resetScroll) lastScrollY = scrollView!!.scrollY
         if (resetScroll || lastRenderedPage != page) lastScrollY = 0
         lastRenderedPage = page; currentPage = page
-        isMiniMode = false; isPlayerMode = false; playerRootView = null; floatView.removeAllViews()
+        isMiniMode = false; isPlayerMode = false; playerRootView = null; floatView?.removeAllViews()
 
         val dm = resources.displayMetrics
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        panelParams.width = calcPanelWidth(dm.widthPixels, land)
-        panelParams.height = (dm.heightPixels * if (land) 0.62f else 0.50f).toInt()
-        clampWindowParams(panelParams, dm.widthPixels, dm.heightPixels)
+        panelParams?.width = calcPanelWidth(dm.widthPixels, land)
+        panelParams?.height = (dm.heightPixels * if (land) 0.62f else 0.50f).toInt()
+        panelParams?.let { clampWindowParams(it, dm.widthPixels, dm.heightPixels) }
         updatePanelAlphaColor(panelAlpha)
 
         val panelViews = uiBuilder.buildPanel(
@@ -470,41 +468,40 @@ class FloatingWindowService : Service() {
             onRefresh = { captureCurrentScrollY(); if (currentPage == 0) cachedSongList = null; showFullPanel(currentPage, false) },
             onClose = { captureCurrentScrollY(); showMiniBall() },
             onSelectPage = { target -> showFullPanel(target, resetScroll = true) },
-            attachDrag = { bar -> enableDrag(bar, panelParams) }
+            attachDrag = { bar -> panelParams?.let { enableDrag(bar, it) } }
         )
 
         panelRootView = panelViews.root; titleText = panelViews.titleText
         scrollView = panelViews.scrollView; listContainer = panelViews.listContainer
 
-        floatView.addView(panelViews.root)
-        windowManager.updateViewLayout(floatView, panelParams)
+        floatView?.addView(panelViews.root)
+        panelParams?.let { windowManager.updateViewLayout(floatView, it) }
         switchPage(page); restoreScrollY()
     }
 
     private fun switchPage(page: Int) {
-        if (!this::listContainer.isInitialized) return
-        listContainer.removeAllViews()
+        if (listContainer == null) return
+        listContainer?.removeAllViews()
         when (page) {
             0 -> {
                 val existing = cachedSongList
                 if (existing != null) { renderLocalList(existing); restoreScrollY(); return }
-                listContainer.addView(uiBuilder.marqueeText("扫描中...", c(themeTextSoft), 13f, pad = intArrayOf(dp(14f), dp(14f), dp(14f), dp(14f))))
+                listContainer?.addView(uiBuilder.marqueeText("扫描中...", c(themeTextSoft), 13f, pad = intArrayOf(dp(14f), dp(14f), dp(14f), dp(14f))))
                 refreshSessionId++
                 val sid = refreshSessionId
                 thread {
                     try {
                         val files = File(localSheetsPath).listFiles { f -> f.extension.equals("txt", true) }?.toList() ?: emptyList()
-                        // ★ 1(a) 快速读取，极大提升列表加载速度
                         val list = files.map { ScannedSongItem(it, FloatingWindowHelpers.readQuickInfo(it), "") }
                         cachedSongList = list
-                        handler.post { if (sid == refreshSessionId && this::listContainer.isInitialized && !isMiniMode && !isPlayerMode && currentPage == 0) { listContainer.removeAllViews(); renderLocalList(list); restoreScrollY() } }
+                        handler.post { if (sid == refreshSessionId && listContainer != null && !isMiniMode && !isPlayerMode && currentPage == 0) { listContainer?.removeAllViews(); renderLocalList(list); restoreScrollY() } }
                     } catch (_: Exception) {}
                 }
             }
             1 -> {
                 if (songData.isNotEmpty()) { addSongToList(currentSongName, currentAuthor, currentDuration, currentNotesCount, currentBpm, currentModel, null) { preparePlay() }; addDivider() }
                 val files = File(appSheetsPath).listFiles { f -> f.extension.equals("txt", true) }?.toList() ?: emptyList()
-                if (files.isEmpty() && songData.isEmpty()) { listContainer.addView(uiBuilder.marqueeText("暂无发送的谱面", c(themeTextSoft), 13f, pad = intArrayOf(dp(14f), dp(14f), dp(14f), dp(14f)))); return }
+                if (files.isEmpty() && songData.isEmpty()) { listContainer?.addView(uiBuilder.marqueeText("暂无发送的谱面", c(themeTextSoft), 13f, pad = intArrayOf(dp(14f), dp(14f), dp(14f), dp(14f)))); return }
                 files.forEachIndexed { idx, f ->
                     val info = FloatingWindowHelpers.readQuickInfo(f)
                     addSongToList(info[0], info[1], info[2], info[3].toInt(), info[5], info[6], f) { directLoadLocalFile(f) }
@@ -521,12 +518,12 @@ class FloatingWindowService : Service() {
         val prefs = getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE)
         val mainColor = c(themeTextMain); val softColor = c(themeTextSoft); val accentColor = c(themeAccent)
 
-        fun sectionTitle(t: String) { listContainer.addView(uiBuilder.marqueeText(t, accentColor, 11.5f, bold = true, pad = intArrayOf(dp(12f), dp(8f), dp(12f), dp(4f)))) }
+        fun sectionTitle(t: String) { listContainer?.addView(uiBuilder.marqueeText(t, accentColor, 11.5f, bold = true, pad = intArrayOf(dp(12f), dp(8f), dp(12f), dp(4f)))) }
         fun item(t: String, s: String, click: () -> Unit) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12f), dp(8f), dp(12f), dp(8f)); setOnClickListener { captureCurrentScrollY(); click() } }
             row.addView(uiBuilder.marqueeText(t, mainColor, 13.5f))
             if (s.isNotEmpty()) row.addView(uiBuilder.marqueeText(s, softColor, 11f, pad = intArrayOf(0, dp(2f), 0, 0)))
-            listContainer.addView(row); addDivider()
+            listContainer?.addView(row); addDivider()
         }
 
         sectionTitle("键位与校准")
@@ -535,7 +532,7 @@ class FloatingWindowService : Service() {
         item("默认键位", "当前 ${keyMode} 键") { keyMode = if (keyMode == 15) 9 else 15; prefs.edit().putInt("key_mode", keyMode).apply(); loadKeyPositions(); refreshSettingsKeepScroll() }
 
         sectionTitle("演奏")
-        listContainer.addView(uiBuilder.buildSpeedSliderRow(
+        listContainer?.addView(uiBuilder.buildSpeedSliderRow(
             defaultSpeed = defaultSpeed,
             textMainColor = mainColor, accentColor = accentColor,
             onPreviewSpeed = { previewSpeed -> currentSpeed = previewSpeed },
@@ -551,7 +548,7 @@ class FloatingWindowService : Service() {
         item("播完回列表", if (autoBackToList) "开" else "关") { autoBackToList = !autoBackToList; prefs.edit().putBoolean("auto_back_list", autoBackToList).apply(); refreshSettingsKeepScroll() }
 
         sectionTitle("显示")
-        listContainer.addView(uiBuilder.buildAlphaSliderRow(panelAlpha, mainColor, accentColor, onPreviewAlpha = { previewAlpha -> updatePanelAlphaColor(previewAlpha) }, onCommitAlpha = { committedAlpha -> updatePanelAlphaColor(committedAlpha); prefs.edit().putFloat("panel_alpha", panelAlpha).apply() }))
+        listContainer?.addView(uiBuilder.buildAlphaSliderRow(panelAlpha, mainColor, accentColor, onPreviewAlpha = { previewAlpha -> updatePanelAlphaColor(previewAlpha) }, onCommitAlpha = { committedAlpha -> updatePanelAlphaColor(committedAlpha); prefs.edit().putFloat("panel_alpha", panelAlpha).apply() }))
         addDivider()
 
         sectionTitle("权限与更多")
@@ -560,7 +557,7 @@ class FloatingWindowService : Service() {
     }
 
     private fun renderLocalList(list: List<ScannedSongItem>) {
-        if (list.isEmpty()) { listContainer.addView(uiBuilder.marqueeText("LocalSheets 为空", c(themeTextSoft), 13f, pad = intArrayOf(dp(14f), dp(14f), dp(14f), dp(14f)))); return }
+        if (list.isEmpty()) { listContainer?.addView(uiBuilder.marqueeText("LocalSheets 为空", c(themeTextSoft), 13f, pad = intArrayOf(dp(14f), dp(14f), dp(14f), dp(14f)))); return }
         list.forEachIndexed { idx, scanned ->
             val info = scanned.info
             addSongToList(info[0], info[1], info[2], info[3].toInt(), info[5], info[6], scanned.file) { directLoadLocalFile(scanned.file) }
@@ -569,7 +566,7 @@ class FloatingWindowService : Service() {
     }
 
     private fun addSongToList(songName: String, author: String, duration: String, notes: Int, bpm: String, model: String, file: File?, onClick: () -> Unit) {
-        if (!this::listContainer.isInitialized) return
+        if (listContainer == null) return
         val pathKey = file?.absolutePath ?: "__memory__"
         val songMode = songKeyModeMap[pathKey] ?: keyMode
         val pureName = if (songName.contains(" || ")) songName.substringBefore(" || ") else songName
@@ -583,7 +580,6 @@ class FloatingWindowService : Service() {
         val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun iconBtn(t: String, color: Int? = null, click: () -> Unit) = TextView(this).apply { text = t; textSize = 13f; gravity = Gravity.CENTER; val w = dp(24f); layoutParams = LinearLayout.LayoutParams(w, w); setTextColor(color ?: c(themeTextSoft)); setOnClickListener { captureCurrentScrollY(); click() } }
 
-        // ★ 2. 详情按钮修复
         btns.addView(iconBtn("ⓘ") { 
             val detailStr = buildString {
                 append("歌名: $pureName\n")
@@ -605,7 +601,6 @@ class FloatingWindowService : Service() {
 
         btns.addView(iconBtn(if (songMode == 15) "15" else "9", c(themeAccent)) { val nm = if (songMode == 15) 9 else 15; songKeyModeMap[pathKey] = nm; getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE).edit().putInt("song_mode_$pathKey", nm).apply(); showFullPanel(currentPage, false) })
         
-        // ★ 3. 删除优化：弹窗确认并显示路径
         btns.addView(iconBtn("✕", c("#F87171")) { 
             if (file != null) {
                 val dialog = AlertDialog.Builder(ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Dialog_Alert))
@@ -629,18 +624,18 @@ class FloatingWindowService : Service() {
         
         btns.addView(iconBtn("▷", c("#4ADE80")) { onClick() })
 
-        row.addView(btns); listContainer.addView(row)
+        row.addView(btns); listContainer?.addView(row)
     }
 
     private fun showPlayerPanel() {
-        if (!this::floatView.isInitialized) return
-        isMiniMode = false; isPlayerMode = true; panelRootView = null; floatView.removeAllViews()
+        if (floatView == null) return
+        isMiniMode = false; isPlayerMode = true; panelRootView = null; floatView?.removeAllViews()
 
         val dm = resources.displayMetrics
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        playerParams.width = calcPlayerWidth(dm.widthPixels, land)
-        playerParams.height = WindowManager.LayoutParams.WRAP_CONTENT
-        clampWindowParams(playerParams, dm.widthPixels, dm.heightPixels)
+        playerParams?.width = calcPlayerWidth(dm.widthPixels, land)
+        playerParams?.height = WindowManager.LayoutParams.WRAP_CONTENT
+        playerParams?.let { clampWindowParams(it, dm.widthPixels, dm.heightPixels) }
         updatePanelAlphaColor(panelAlpha)
 
         val infoLine = buildString {
@@ -673,45 +668,42 @@ class FloatingWindowService : Service() {
 
         playerRootView = pv.root; tvStatus = pv.tvStatus; tvNoteProgress = pv.tvNoteProgress; tvTimeProgress = pv.tvTimeProgress; seekBar = pv.seekBar; btnPlayPause = pv.btnPlayPause; tvSpeed = pv.tvSpeed
 
-        enableDrag(pv.root, playerParams) { isPlaying }
-        floatView.addView(pv.root)
-        windowManager.updateViewLayout(floatView, playerParams)
+        playerParams?.let { enableDrag(pv.root, it) { isPlaying } }
+        floatView?.addView(pv.root)
+        playerParams?.let { windowManager.updateViewLayout(floatView, it) }
         lastRenderedNoteIndex = -1
         updatePlayerUI(force = true)
     }
 
     private fun updatePlayerUI(syncSeekBar: Boolean = true, force: Boolean = false) {
-        if (!isPlayerMode || !this::floatView.isInitialized) return
+        if (!isPlayerMode || floatView == null) return
         val total = songData.size
         val durMs = totalDurationMs()
         val curMs = if (isPlaying) playbackProgressMs else currentTimeMs()
         val displayNote = if (total == 0) 0 else (currentIndex + 1).coerceIn(1, total)
 
-        if (this::tvNoteProgress.isInitialized) {
-            tvNoteProgress.text = "$displayNote/$total 音符 ↴"
-        }
-        if (this::tvTimeProgress.isInitialized) {
-            tvTimeProgress.text = "${FloatingWindowHelpers.formatDurationMs(curMs)}/${FloatingWindowHelpers.formatDurationMs(durMs)}"
-        }
-        if (syncSeekBar && this::seekBar.isInitialized) {
+        tvNoteProgress?.text = "$displayNote/$total 音符 ↴"
+        tvTimeProgress?.text = "${FloatingWindowHelpers.formatDurationMs(curMs)}/${FloatingWindowHelpers.formatDurationMs(durMs)}"
+        
+        if (syncSeekBar && seekBar != null) {
             if (durMs > 0L) { 
-                seekBar.max = durMs.toInt().coerceAtLeast(1)
-                seekBar.progress = curMs.toInt().coerceIn(0, seekBar.max)
+                seekBar?.max = durMs.toInt().coerceAtLeast(1)
+                seekBar?.progress = curMs.toInt().coerceIn(0, seekBar!!.max)
             } else { 
-                seekBar.max = 100
-                seekBar.progress = if (total <= 1) 0 else (currentIndex.toFloat() / (total - 1) * 100).toInt()
+                seekBar?.max = 100
+                seekBar?.progress = if (total <= 1) 0 else (currentIndex.toFloat() / (total - 1) * 100).toInt()
             }
         }
 
         val sp = FloatingWindowHelpers.formatSpeed(currentSpeed)
         if (isPlaying) { 
-            tvStatus.text = "播放中 | $sp"
-            btnPlayPause.text = "II" 
-            btnPlayPause.background = pauseBgDrawable 
+            tvStatus?.text = "播放中 | $sp"
+            btnPlayPause?.text = "II" 
+            btnPlayPause?.background = pauseBgDrawable 
         } else { 
-            tvStatus.text = "暂停 | $sp"
-            btnPlayPause.text = "▶" 
-            btnPlayPause.background = playBgDrawable 
+            tvStatus?.text = "暂停 | $sp"
+            btnPlayPause?.text = "▶" 
+            btnPlayPause?.background = playBgDrawable 
         }
     }
 
@@ -744,7 +736,7 @@ class FloatingWindowService : Service() {
 
     private fun changeSpeed(delta: Float) {
         currentSpeed = FloatingWindowHelpers.roundSpeed(currentSpeed + delta)
-        if (this::tvSpeed.isInitialized) tvSpeed.text = FloatingWindowHelpers.formatSpeed(currentSpeed)
+        tvSpeed?.text = FloatingWindowHelpers.formatSpeed(currentSpeed)
         if (isPlaying) { stopPlayback(); startPlayback() } else updatePlayerUI(syncSeekBar = false, force = true)
     }
 
@@ -804,7 +796,7 @@ class FloatingWindowService : Service() {
     private fun resetPlayState() {
         stopPlayback(); currentIndex = 0; lastRenderedNoteIndex = -1
         handler.post {
-            if (isPlayerMode && this::seekBar.isInitialized) updatePlayerUI(force = true)
+            if (isPlayerMode && seekBar != null) updatePlayerUI(force = true)
             if (autoBackToList && isPlayerMode) handler.postDelayed({ showFullPanel(currentPage, resetScroll = false) }, 600)
         }
     }
@@ -819,7 +811,6 @@ class FloatingWindowService : Service() {
     private fun directLoadLocalFile(file: File) {
         val mode = songKeyModeMap[file.absolutePath] ?: keyMode
         thread {
-            // ★ 1(b) 点击播放时全量加载解析
             val parsed = FloatingWindowHelpers.parseFullSheet(file)
             handler.post {
                 if (parsed == null) { Toast.makeText(this, "空乐谱或读取异常", Toast.LENGTH_SHORT).show(); return@post }
@@ -831,7 +822,7 @@ class FloatingWindowService : Service() {
                 currentModel = parsed.model
                 currentNotesCount = parsed.notes.size
                 currentDuration = parsed.duration
-                currentSongFile = file // 记录当前文件路径
+                currentSongFile = file
                 if (keyPositions.size != mode) loadKeyPositions(mode)
                 preparePlay()
             }
@@ -839,8 +830,8 @@ class FloatingWindowService : Service() {
     }
 
     private fun startCalibration(mode: Int = keyMode) {
-        if (!this::floatView.isInitialized) return
-        floatView.visibility = View.GONE; floatView.removeAllViews()
+        if (floatView == null) return
+        floatView?.visibility = View.GONE; floatView?.removeAllViews()
 
         val prefs = getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE)
         autoLayoutEnabled = prefs.getBoolean("auto_key_layout", true)
@@ -949,7 +940,7 @@ class FloatingWindowService : Service() {
         calibrationViews.clear()
         calibrationBtnContainer?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationBtnContainer = null
-        floatView.visibility = View.VISIBLE
+        floatView?.visibility = View.VISIBLE
         showMiniBall()
     }
 
@@ -972,15 +963,25 @@ class FloatingWindowService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy(); stopPlayback(); handler.removeCallbacksAndMessages(null)
-        if (this::floatView.isInitialized) try { windowManager.removeView(floatView) } catch (_: Exception) {}
+        super.onDestroy()
+        
+        // 1. 安全停止所有播放和线程
+        try { stopPlayback() } catch (_: Exception) {}
+        handler.removeCallbacksAndMessages(null)
+        
+        // 2. 移除悬浮窗视图
+        floatView?.let {
+            try { windowManager.removeView(it) } catch (_: Exception) {}
+        }
+        
+        // 3. 清理校准相关视图
         calibrationViews.forEach { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationBtnContainer?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
 
-        // ★ 4(c) 退出软件时，自动清空 AppSheets 目录内的所有文件
-        try {
-            File(appSheetsPath).listFiles()?.forEach { it.delete() }
-        } catch (_: Exception) {}
+        // 4. 清空内存缓存
+        songData = emptyList()
+        currentSongFile = null
+        cachedSongList = null
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
