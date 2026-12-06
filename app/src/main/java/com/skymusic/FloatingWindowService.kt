@@ -499,13 +499,11 @@ class FloatingWindowService : Service() {
                 }
             }
             1 -> {
-                if (songData.isNotEmpty()) { addSongToList(currentSongName, currentAuthor, currentDuration, currentNotesCount, currentBpm, currentModel, null) { preparePlay() }; addDivider() }
-                val files = File(appSheetsPath).listFiles { f -> f.extension.equals("txt", true) }?.toList() ?: emptyList()
-                if (files.isEmpty() && songData.isEmpty()) { listContainer?.addView(uiBuilder.marqueeText("暂无发送的谱面", c(themeTextSoft), 13f, pad = intArrayOf(dp(14f), dp(14f), dp(14f), dp(14f)))); return }
-                files.forEachIndexed { idx, f ->
-                    val info = FloatingWindowHelpers.readQuickInfo(f)
-                    addSongToList(info[0], info[1], info[2], info[3].toInt(), info[5], info[6], f) { directLoadLocalFile(f) }
-                    if (idx < files.lastIndex) addDivider()
+                if (songData.isNotEmpty()) { 
+                    addSongToList(currentSongName, currentAuthor, currentDuration, currentNotesCount, currentBpm, currentModel, null) { preparePlay() }
+                    addDivider() 
+                } else {
+                    listContainer?.addView(uiBuilder.marqueeText("暂无发送的谱面", c(themeTextSoft), 13f, pad = intArrayOf(dp(14f), dp(14f), dp(14f), dp(14f))))
                 }
             }
             2 -> showSettingsPage()
@@ -964,21 +962,11 @@ class FloatingWindowService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        
-        // 1. 安全停止所有播放和线程
         try { stopPlayback() } catch (_: Exception) {}
         handler.removeCallbacksAndMessages(null)
-        
-        // 2. 移除悬浮窗视图
-        floatView?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) {}
-        }
-        
-        // 3. 清理校准相关视图
+        floatView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationViews.forEach { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationBtnContainer?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
-
-        // 4. 清空内存缓存
         songData = emptyList()
         currentSongFile = null
         cachedSongList = null

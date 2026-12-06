@@ -30,7 +30,7 @@ object TopToolbarBuilder {
         val toolbar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(1f), dp(1f), dp(1f), dp(1f))
+            setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
         }
 
         fun createBtn(
@@ -42,18 +42,17 @@ object TopToolbarBuilder {
         ): TextView {
             return TextView(context).apply {
                 this.text = text
-                // 极致缩小字号
-                textSize = 8.5f
+                // ★ 调大字号
+                textSize = 10f 
                 setTextColor(Color.parseColor(textColorHex))
                 gravity = Gravity.CENTER
-                // 极致缩小内边距
-                setPadding(dp(5f), dp(2f), dp(5f), dp(2f))
+                // ★ 调大内边距
+                setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    // 变扁变小
-                    cornerRadius = dp(10f).toFloat()
+                    cornerRadius = dp(12f).toFloat()
                     setColor(Color.parseColor(bgColorHex))
-                    setStroke(dp(0.5f).coerceAtLeast(1), Color.parseColor(strokeHex))
+                    setStroke(dp(0.6f).coerceAtLeast(1), Color.parseColor(strokeHex))
                 }
                 
                 setOnClickListener { 
@@ -65,7 +64,7 @@ object TopToolbarBuilder {
             }
         }
 
-        val btnOverlay = createBtn("悬浮窗权限", "#E2E8F0") {
+        val btnOverlay = createBtn("◈ 悬浮窗权限", "#E2E8F0") {
             try {
                 val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -73,7 +72,7 @@ object TopToolbarBuilder {
             } catch (e: Exception) {}
         }
         
-        val btnA11y = createBtn("无障碍权限", "#E2E8F0") {
+        val btnA11y = createBtn("◈ 无障碍权限", "#E2E8F0") {
             try {
                 val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -81,23 +80,22 @@ object TopToolbarBuilder {
             } catch (e: Exception) {}
         }
 
-        val btnRefreshBg = createBtn("刷新背景", "#E2E8F0") {
+        val btnRefreshBg = createBtn("◈ 刷新背景", "#E2E8F0") {
             onRefreshBg()
         }
 
-        val btnStartFloat = createBtn("开启悬浮窗(球)", "#7DD3FC", "#2238BDF8", "#33FFFFFF") {
+        val btnStartFloat = createBtn("◈ 开启悬浮窗", "#7DD3FC", "#2238BDF8", "#33FFFFFF") {
             onStartFloat()
         }
 
-        // 按钮之间的间隙缩小
-        val gap = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(3f), 1) }
+        val gap = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(4f), 1) }
 
         toolbar.addView(btnOverlay)
         toolbar.addView(gap)
         toolbar.addView(btnA11y)
-        toolbar.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(3f), 1) })
+        toolbar.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(4f), 1) })
         toolbar.addView(btnRefreshBg)
-        toolbar.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(3f), 1) })
+        toolbar.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(4f), 1) })
         toolbar.addView(btnStartFloat)
 
         val params = FrameLayout.LayoutParams(
@@ -105,9 +103,8 @@ object TopToolbarBuilder {
             FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            // 上边距和左边距也要缩小
-            topMargin = dp(12f)
-            leftMargin = dp(12f)
+            topMargin = dp(16f)
+            leftMargin = dp(16f)
         }
 
         toolbarView = toolbar

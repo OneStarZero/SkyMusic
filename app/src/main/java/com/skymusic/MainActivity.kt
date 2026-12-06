@@ -56,7 +56,6 @@ class MainActivity : AppCompatActivity() {
                 setBackgroundColor(safeColor(bgTop, "#0B1120"))
             }
 
-            // ★ 1. 初始化 WebView 并统一配置
             webViewInstance = WebView(this).apply {
                 setBackgroundColor(Color.TRANSPARENT)
                 settings.apply {
@@ -76,12 +75,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // ★ 获取版本号
                 val appVersion = try {
                     packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
                 } catch (e: Exception) { "0.0.0" }
 
-                // ★ 2. 唯一的 WebViewClient 配置
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
@@ -109,13 +106,11 @@ class MainActivity : AppCompatActivity() {
 
                 addJavascriptInterface(WebAppInterface(), "AndroidBridge")
                 loadUrl("file:///android_asset/index.html")
-            } // ★ 这里的 } 闭合了 WebView 的 apply
+            }
 
-            // ★ 3. 把 WebView 加入布局
             rootLayout.addView(webViewInstance, FrameLayout.LayoutParams(-1, -1))
             setContentView(rootLayout)
 
-            // ★ 4. 挂载悬浮工具栏
             TopToolbarBuilder.buildAndAttach(
                 context = this,
                 rootLayout = rootLayout,
@@ -134,7 +129,6 @@ class MainActivity : AppCompatActivity() {
                 }
             )
 
-            // ★ 5. 设置试听状态监听 (PreviewBridge)
             PreviewBridge.setOnStateChange { state, progressMs, totalMs ->
                 runOnUiThread {
                     try {
@@ -196,7 +190,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun dp(value: Float): Int = (value * density).toInt()
     private fun safeColor(hex: String, fallback: String): Int = try { Color.parseColor(hex) } catch (_: Exception) { Color.parseColor(fallback) }
 
     inner class WebAppInterface {
@@ -222,42 +215,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun startPlay(payloadStr: String) = runOnUiThread {
-            try {
-                val payload = JSONObject(payloadStr)
-                val fullJson = payload.optString("fullJson", "")
-                
-                // ★ 4(a) 保存到 AppSheets 目录
-                val folder = File("/storage/emulated/0/SkyMusic-OneStar/AppSheets/")
-                if (!folder.exists()) folder.mkdirs()
-                val name = payload.optString("name", "未命名")
-                val fileName = "${name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")}.txt"
-                File(folder, fileName).writeText(fullJson, Charsets.UTF_8)
-
-                // 然后继续原本的启动播放逻辑
-                val notesArray = payload.optJSONArray("notes")
-                val notesList = ArrayList<Pair<Long, Int>>()
-                if (notesArray != null) {
-                    for (i in 0 until notesArray.length()) {
-                        val obj = notesArray.getJSONObject(i)
-                        notesList.add(Pair(obj.optLong("time", 0L), obj.optString("key", "").replace("1Key", "").toIntOrNull() ?: 0))
-                    }
-                }
-                
-                val intent = Intent(this@MainActivity, FloatingWindowService::class.java).apply {
-                    putExtra("is_new_data", true)
-                    putExtra("song_data", notesList)
-                    putExtra("song_name", name)
-                    putExtra("song_author", payload.optString("author", "未知作者"))
-                    putExtra("song_model", payload.optString("model", ""))
-                    putExtra("song_bpm", payload.optString("bpm", "0"))
-                }
-                startFloatingServiceSafe(intent)
-                Toast.makeText(this@MainActivity, "❖ 已发送至悬浮窗并保存", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(this@MainActivity, "✕ 发送失败: ${e.message}", Toast.LENGTH_SHORT).show()
-            }
-        }
+        fun startPlay(jsonString: String) = runOnUiThread { handleSendApp(jsonString) }
 
         @JavascriptInterface
         fun saveLocal(jsonString: String) = runOnUiThread { handleSaveLocal(jsonString) }
