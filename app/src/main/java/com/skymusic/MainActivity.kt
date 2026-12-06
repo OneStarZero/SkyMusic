@@ -222,7 +222,42 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun startPlay(jsonString: String) = runOnUiThread { handleSendApp(jsonString) }
+        fun startPlay(payloadStr: String) = runOnUiThread {
+            try {
+                val payload = JSONObject(payloadStr)
+                val fullJson = payload.optString("fullJson", "")
+                
+                // ★ 4(a) 保存到 AppSheets 目录
+                val folder = File("/storage/emulated/0/SkyMusic-OneStar/AppSheets/")
+                if (!folder.exists()) folder.mkdirs()
+                val name = payload.optString("name", "未命名")
+                val fileName = "${name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")}.txt"
+                File(folder, fileName).writeText(fullJson, Charsets.UTF_8)
+
+                // 然后继续原本的启动播放逻辑
+                val notesArray = payload.optJSONArray("notes")
+                val notesList = ArrayList<Pair<Long, Int>>()
+                if (notesArray != null) {
+                    for (i in 0 until notesArray.length()) {
+                        val obj = notesArray.getJSONObject(i)
+                        notesList.add(Pair(obj.optLong("time", 0L), obj.optString("key", "").replace("1Key", "").toIntOrNull() ?: 0))
+                    }
+                }
+                
+                val intent = Intent(this@MainActivity, FloatingWindowService::class.java).apply {
+                    putExtra("is_new_data", true)
+                    putExtra("song_data", notesList)
+                    putExtra("song_name", name)
+                    putExtra("song_author", payload.optString("author", "未知作者"))
+                    putExtra("song_model", payload.optString("model", ""))
+                    putExtra("song_bpm", payload.optString("bpm", "0"))
+                }
+                startFloatingServiceSafe(intent)
+                Toast.makeText(this@MainActivity, "❖ 已发送至悬浮窗并保存", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "✕ 发送失败: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
 
         @JavascriptInterface
         fun saveLocal(jsonString: String) = runOnUiThread { handleSaveLocal(jsonString) }
@@ -345,9 +380,9 @@ class MainActivity : AppCompatActivity() {
                 putExtra("song_bpm", payload.optString("bpm", "0"))
             }
             startFloatingServiceSafe(intent)
-            Toast.makeText(this, "🚀 已发送至悬浮窗", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "❖ 已发送至悬浮窗", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "❌ 发送失败: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "✕ 发送失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -365,9 +400,9 @@ class MainActivity : AppCompatActivity() {
 
             val fileName = if (modelName.isNotBlank()) "$baseName-$author ||$modelName.txt" else "$baseName-$author.txt"
             File(folder, fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")).writeText(fullJson, Charsets.UTF_8)
-            Toast.makeText(this, "✅ 已保存", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "◈ 已保存", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "❌ 保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "✕ 保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 }

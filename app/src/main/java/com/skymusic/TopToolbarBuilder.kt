@@ -65,7 +65,7 @@ object TopToolbarBuilder {
             }
         }
 
-        val btnOverlay = createBtn("开启悬浮窗", "#E2E8F0") {
+        val btnOverlay = createBtn("悬浮窗权限", "#E2E8F0") {
             try {
                 val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -85,7 +85,7 @@ object TopToolbarBuilder {
             onRefreshBg()
         }
 
-        val btnStartFloat = createBtn("开启悬浮球", "#7DD3FC", "#2238BDF8", "#33FFFFFF") {
+        val btnStartFloat = createBtn("开启悬浮窗(球)", "#7DD3FC", "#2238BDF8", "#33FFFFFF") {
             onStartFloat()
         }
 

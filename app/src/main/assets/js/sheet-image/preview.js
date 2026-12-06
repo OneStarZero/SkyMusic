@@ -148,7 +148,7 @@ window.onSheetImageSaved = function(resStr) {
   hideProgress();
   try {
     const res = JSON.parse(resStr);
-    if (res.ok) showToast('✅ 保存成功'); else showToast('保存失败: ' + res.error);
+    if (res.ok) showToast('◈ 保存成功'); else showToast('保存失败: ' + res.error);
   } catch (e) { showToast('保存回调解析出错'); }
 };
 
@@ -196,7 +196,7 @@ function updateSelectUI() {
   
   if (view.unselectedTipEl) {
     if (unselected.length > 0) {
-      const ITEMS_PER_PAGE = 10; // 每页显示 30 个按钮
+      const ITEMS_PER_PAGE = 30; // 每页显示 30 个按钮
       const totalTipPages = Math.ceil(unselected.length / ITEMS_PER_PAGE);
       
       if (view.tipPageIndex >= totalTipPages) view.tipPageIndex = totalTipPages - 1;
@@ -320,7 +320,7 @@ async function saveBrowserImage(isLong) {
         a.click();
         showProgress('完成！', 100);
         setTimeout(hideProgress, 800);
-        showToast('✅ 下载已触发');
+        showToast('◈ 下载已触发');
       }, 'image/png');
       
     } else {
@@ -357,7 +357,7 @@ async function saveBrowserImage(isLong) {
       
       showProgress('完成！', 100);
       setTimeout(hideProgress, 800);
-      showToast('✅ 已打包下载');
+      showToast('◈ 已打包下载');
     }
   } catch (err) {
     hideProgress();

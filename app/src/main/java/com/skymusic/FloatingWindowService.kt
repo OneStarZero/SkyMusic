@@ -44,9 +44,7 @@ import kotlin.concurrent.thread
 import kotlin.math.abs
 
 class FloatingWindowService : Service() {
-// 找到你 FloatingWindowService 顶部的成员变量声明区，添加：
-    private var lastUiUpdateMs = 0L
-    private var lastRenderedNoteIndex = -1 // ★ 加上这一行
+
     private lateinit var windowManager: WindowManager
     private lateinit var floatView: FrameLayout
     private lateinit var uiBuilder: FloatingWindowUiBuilder
@@ -56,6 +54,7 @@ class FloatingWindowService : Service() {
     private var songData = listOf<Pair<Long, Int>>()
     private val keyPositions = mutableListOf<Pair<Float, Float>>()
     private var currentSpeed = 1.0f
+    private var currentSongFile: File? = null // 记录当前加载的文件，用于退出卸载
 
     private var currentSongName = ""
     private var currentAuthor = ""
@@ -82,6 +81,7 @@ class FloatingWindowService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var playRunnable: Runnable? = null
+    private var lastRenderedNoteIndex = -1
 
     private val appSheetsPath = "/storage/emulated/0/SkyMusic-OneStar/AppSheets"
     private val localSheetsPath = "/storage/emulated/0/SkyMusic-OneStar/LocalSheets"
@@ -99,7 +99,7 @@ class FloatingWindowService : Service() {
 
     private lateinit var playBgDrawable: GradientDrawable
     private lateinit var pauseBgDrawable: GradientDrawable
-
+    
     private var autoLayoutEnabled = true
     private var calibrationToggleBtn: Button? = null
     private var calibrationViews = mutableListOf<TextView>()
@@ -122,7 +122,6 @@ class FloatingWindowService : Service() {
     private var themeTextMain = "#F8FAFC"
     private var themeTextSoft = "#94A3B8"
 
-    // ★ Choreographer 相关
     private val uiChoreographer = Choreographer.getInstance()
     private val uiFrameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -133,7 +132,6 @@ class FloatingWindowService : Service() {
         }
     }
 
-    // 演奏线程和时间
     private var playbackThread: Thread? = null
     @Volatile private var playbackStartTime = 0L
     @Volatile private var playbackStartIndex = 0
@@ -150,16 +148,10 @@ class FloatingWindowService : Service() {
         density = resources.displayMetrics.density
 
         uiBuilder = FloatingWindowUiBuilder(
-            context = this,
-            dp = ::dp,
-            colorOf = ::c,
-            playAppearAnimation = ::playAppearAnimation,
-            buildTitleWithBlueModel = ::buildTitleWithBlueModel,
-            captureScrollY = ::captureCurrentScrollY,
+            context = this, dp = ::dp, colorOf = ::c, playAppearAnimation = ::playAppearAnimation,
+            buildTitleWithBlueModel = ::buildTitleWithBlueModel, captureScrollY = ::captureCurrentScrollY,
             onRequestDisallowIntercept = { disallow ->
-                if (this::scrollView.isInitialized) {
-                    scrollView.requestDisallowInterceptTouchEvent(disallow)
-                }
+                if (this::scrollView.isInitialized) scrollView.requestDisallowInterceptTouchEvent(disallow)
             }
         )
 
@@ -380,7 +372,7 @@ class FloatingWindowService : Service() {
             val pw = calcPlayerWidth(dm.widthPixels, land)
             playerParams = WindowManager.LayoutParams(
                 pw, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.START; x = ((dm.widthPixels - pw) / 2).coerceAtLeast(0); y = (dm.heightPixels - dp(140f)).coerceAtLeast(0) }
+            ).apply { gravity = Gravity.TOP or Gravity.START; x = ((dm.widthPixels - pw) / 2).coerceAtLeast(0); y = (dm.heightPixels - dp(165f)).coerceAtLeast(0) }
 
             windowManager.addView(floatView, ballParams)
             showMiniBall()
@@ -502,7 +494,8 @@ class FloatingWindowService : Service() {
                 thread {
                     try {
                         val files = File(localSheetsPath).listFiles { f -> f.extension.equals("txt", true) }?.toList() ?: emptyList()
-                        val list = files.map { ScannedSongItem(it, FloatingWindowHelpers.readLocalFileInfo(it), "") }
+                        // ★ 1(a) 快速读取，极大提升列表加载速度
+                        val list = files.map { ScannedSongItem(it, FloatingWindowHelpers.readQuickInfo(it), "") }
                         cachedSongList = list
                         handler.post { if (sid == refreshSessionId && this::listContainer.isInitialized && !isMiniMode && !isPlayerMode && currentPage == 0) { listContainer.removeAllViews(); renderLocalList(list); restoreScrollY() } }
                     } catch (_: Exception) {}
@@ -513,7 +506,7 @@ class FloatingWindowService : Service() {
                 val files = File(appSheetsPath).listFiles { f -> f.extension.equals("txt", true) }?.toList() ?: emptyList()
                 if (files.isEmpty() && songData.isEmpty()) { listContainer.addView(uiBuilder.marqueeText("暂无发送的谱面", c(themeTextSoft), 13f, pad = intArrayOf(dp(14f), dp(14f), dp(14f), dp(14f)))); return }
                 files.forEachIndexed { idx, f ->
-                    val info = FloatingWindowHelpers.readLocalFileInfo(f)
+                    val info = FloatingWindowHelpers.readQuickInfo(f)
                     addSongToList(info[0], info[1], info[2], info[3].toInt(), info[5], info[6], f) { directLoadLocalFile(f) }
                     if (idx < files.lastIndex) addDivider()
                 }
@@ -544,8 +537,7 @@ class FloatingWindowService : Service() {
         sectionTitle("演奏")
         listContainer.addView(uiBuilder.buildSpeedSliderRow(
             defaultSpeed = defaultSpeed,
-            textMainColor = mainColor,
-            accentColor = accentColor,
+            textMainColor = mainColor, accentColor = accentColor,
             onPreviewSpeed = { previewSpeed -> currentSpeed = previewSpeed },
             onCommitSpeed = { committedSpeed ->
                 defaultSpeed = committedSpeed
@@ -584,16 +576,57 @@ class FloatingWindowService : Service() {
         val modelName = when { model.isNotBlank() -> model; songName.contains(" || ") -> songName.substringAfter(" || "); else -> "未知模型" }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12f), dp(8f), dp(10f), dp(8f)) }
         val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6f) }; setOnClickListener { captureCurrentScrollY(); onClick() } }
-        textCol.addView(uiBuilder.marqueeText(buildTitleWithBlueModel(pureName, modelName), c(themeTextMain), 13.5f, bold = true))
+        textCol.addView(uiBuilder.marqueeText(buildTitleWithBlueModel(pureName, modelName), c(themeTextMain), 14f, bold = true))
         textCol.addView(uiBuilder.marqueeText("$author · $duration · ${notes}音符 · ${songMode}键", c(themeTextSoft), 11f, pad = intArrayOf(0, dp(2f), 0, 0)))
         row.addView(textCol)
 
         val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun iconBtn(t: String, color: Int? = null, click: () -> Unit) = TextView(this).apply { text = t; textSize = 13f; gravity = Gravity.CENTER; val w = dp(24f); layoutParams = LinearLayout.LayoutParams(w, w); setTextColor(color ?: c(themeTextSoft)); setOnClickListener { captureCurrentScrollY(); click() } }
 
-        btns.addView(iconBtn("ⓘ") { /* 省略详情弹窗，保持精简 */ })
+        // ★ 2. 详情按钮修复
+        btns.addView(iconBtn("ⓘ") { 
+            val detailStr = buildString {
+                append("歌名: $pureName\n")
+                append("作者: $author\n")
+                append("模型: $modelName\n")
+                append("音符: $notes\n")
+                append("时长: $duration\n")
+                append("BPM: $bpm\n")
+                if (file != null) append("路径: ${file.absolutePath}")
+            }
+            val dialog = AlertDialog.Builder(ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Dialog_Alert))
+                .setTitle("谱面详情")
+                .setMessage(detailStr)
+                .setPositiveButton("知道了", null)
+                .create()
+            dialog.window?.setType(overlayWindowType())
+            dialog.show()
+        })
+
         btns.addView(iconBtn(if (songMode == 15) "15" else "9", c(themeAccent)) { val nm = if (songMode == 15) 9 else 15; songKeyModeMap[pathKey] = nm; getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE).edit().putInt("song_mode_$pathKey", nm).apply(); showFullPanel(currentPage, false) })
-        btns.addView(iconBtn("✕", c("#F87171")) { if (file != null && file.delete()) { if (currentPage == 0) cachedSongList = null; showFullPanel(currentPage, false) } })
+        
+        // ★ 3. 删除优化：弹窗确认并显示路径
+        btns.addView(iconBtn("✕", c("#F87171")) { 
+            if (file != null) {
+                val dialog = AlertDialog.Builder(ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Dialog_Alert))
+                    .setTitle("确认删除")
+                    .setMessage("确定要删除该谱面吗？\n\n路径:\n${file.absolutePath}")
+                    .setPositiveButton("删除") { _, _ ->
+                        if (file.delete()) {
+                            if (currentPage == 0) cachedSongList = null
+                            Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show()
+                            showFullPanel(currentPage, false)
+                        } else {
+                            Toast.makeText(this, "删除失败", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .setNegativeButton("取消", null)
+                    .create()
+                dialog.window?.setType(overlayWindowType())
+                dialog.show()
+            }
+        })
+        
         btns.addView(iconBtn("▷", c("#4ADE80")) { onClick() })
 
         row.addView(btns); listContainer.addView(row)
@@ -651,7 +684,6 @@ class FloatingWindowService : Service() {
         if (!isPlayerMode || !this::floatView.isInitialized) return
         val total = songData.size
         val durMs = totalDurationMs()
-        // 采用高精度物理进度
         val curMs = if (isPlaying) playbackProgressMs else currentTimeMs()
         val displayNote = if (total == 0) 0 else (currentIndex + 1).coerceIn(1, total)
 
@@ -673,9 +705,8 @@ class FloatingWindowService : Service() {
 
         val sp = FloatingWindowHelpers.formatSpeed(currentSpeed)
         if (isPlaying) { 
-            // 去除了 emoji，用文本标示
             tvStatus.text = "播放中 | $sp"
-            btnPlayPause.text = "II" // 暂停符号文本化
+            btnPlayPause.text = "II" 
             btnPlayPause.background = pauseBgDrawable 
         } else { 
             tvStatus.text = "暂停 | $sp"
@@ -704,7 +735,6 @@ class FloatingWindowService : Service() {
             stopPlayback()
         } else {
             if (currentIndex >= songData.size) currentIndex = 0
-            // 恢复播放时，调整起始时间
             playbackStartTime = SystemClock.uptimeMillis() - currentTimeMs()
             playbackStartIndex = currentIndex
             startPlayback()
@@ -718,18 +748,15 @@ class FloatingWindowService : Service() {
         if (isPlaying) { stopPlayback(); startPlayback() } else updatePlayerUI(syncSeekBar = false, force = true)
     }
 
-    // ★ 完美重构的演奏方法
     private fun startPlayback() {
         if (songData.isEmpty() || currentIndex >= songData.size) return
         isPlaying = true
         
-        playbackStartTime = SystemClock.uptimeMillis() - currentTimeMs() // 考虑从断点恢复
+        playbackStartTime = SystemClock.uptimeMillis() - currentTimeMs() 
         playbackStartIndex = currentIndex
 
-        // ★ 启动 Choreographer 帧同步刷新
         uiChoreographer.postFrameCallback(uiFrameCallback)
 
-        // 演奏线程
         playbackThread = Thread {
             var idx = playbackStartIndex
             
@@ -743,17 +770,13 @@ class FloatingWindowService : Service() {
                     if (waitTime > 3) {
                         try { Thread.sleep(waitTime - 2) } catch (e: InterruptedException) { break }
                     } else {
-                        while (SystemClock.uptimeMillis() < targetTime) {
-                            // 自旋
-                        }
+                        while (SystemClock.uptimeMillis() < targetTime) { }
                     }
                     continue
                 }
 
-                // 更新物理进度
                 playbackProgressMs = (currentTime - playbackStartTime).coerceIn(0L, totalDurationMs())
 
-                // 收集同一时间点音符
                 val currentT = note.first
                 val pts = mutableListOf<Pair<Float, Float>>()
                 var sameTimeIdx = idx
@@ -790,16 +813,16 @@ class FloatingWindowService : Service() {
         isPlaying = false
         playbackThread?.interrupt()
         playbackThread = null
-        // 移除帧回调
         uiChoreographer.removeFrameCallback(uiFrameCallback)
     }
 
     private fun directLoadLocalFile(file: File) {
         val mode = songKeyModeMap[file.absolutePath] ?: keyMode
         thread {
-            val parsed = FloatingWindowHelpers.parseLocalSheet(file)
-            if (parsed == null) { handler.post { Toast.makeText(this, "空乐谱或读取异常", Toast.LENGTH_SHORT).show() }; return@thread }
+            // ★ 1(b) 点击播放时全量加载解析
+            val parsed = FloatingWindowHelpers.parseFullSheet(file)
             handler.post {
+                if (parsed == null) { Toast.makeText(this, "空乐谱或读取异常", Toast.LENGTH_SHORT).show(); return@post }
                 songData = parsed.notes
                 currentIndex = 0
                 currentSongName = parsed.songName
@@ -808,6 +831,7 @@ class FloatingWindowService : Service() {
                 currentModel = parsed.model
                 currentNotesCount = parsed.notes.size
                 currentDuration = parsed.duration
+                currentSongFile = file // 记录当前文件路径
                 if (keyPositions.size != mode) loadKeyPositions(mode)
                 preparePlay()
             }
@@ -952,6 +976,11 @@ class FloatingWindowService : Service() {
         if (this::floatView.isInitialized) try { windowManager.removeView(floatView) } catch (_: Exception) {}
         calibrationViews.forEach { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationBtnContainer?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+
+        // ★ 4(c) 退出软件时，自动清空 AppSheets 目录内的所有文件
+        try {
+            File(appSheetsPath).listFiles()?.forEach { it.delete() }
+        } catch (_: Exception) {}
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

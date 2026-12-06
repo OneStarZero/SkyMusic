@@ -1,15 +1,12 @@
 package com.skymusic
 
-import android.os.SystemClock
+import android.util.Base64
 import org.json.JSONObject
 import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
 
-/**
- * 性能优化的工具类，处理文件解析、时间格式化等。
- */
 object FloatingWindowHelpers {
 
     data class ParsedSheet(
@@ -22,23 +19,77 @@ object FloatingWindowHelpers {
     )
 
     /**
-     * ★ 极致优化的乐谱解析方法
-     * 直接解析，尽量不产生无用对象，提升 GC 效率。
+     * ★ 1(a) 快速读取：只读文件头前 2KB，绝不加载整体内容，用于列表飞速渲染
      */
-    fun parseLocalSheet(file: File): ParsedSheet? {
-        if (!file.exists() || file.length() == 0L) return null
-
+    fun readQuickInfo(file: File): List<String> {
+        if (!file.exists() || file.length() == 0L) return emptyList()
         try {
-            // 一次性读取全部文本（相比逐行读取对于几千个音符的小文件反而更快）
-            val jsonString = file.readText()
-            if (jsonString.isBlank()) return null
+            // 打开流，只读 2048 字节
+            val buffer = ByteArray(2048)
+            val fis = file.inputStream()
+            val len = fis.read(buffer)
+            fis.close()
+            if (len <= 0) return emptyList()
 
-            // ★ 核心优化：直接把 jsonString 丢给 JSONObject。不用先转 Array 再转回 String
-            val rootArray = org.json.JSONArray(jsonString)
-            if (rootArray.length() == 0) return null
+            var text = String(buffer, 0, len, Charsets.UTF_8)
             
-            val root = rootArray.optJSONObject(0) ?: return null
+            // 尝试从截断的文本中提取元数据
+            var name = file.nameWithoutExtension
+            var author = "未知作者"
+            var model = "未知模型"
 
+            // 简单的正则提取 JSON 头部字段
+            val nameMatch = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").find(text)
+            if (nameMatch != null) name = nameMatch.groupValues[1]
+            
+            val authorMatch = Regex("\"author\"\\s*:\\s*\"([^\"]+)\"").find(text)
+            if (authorMatch != null) author = authorMatch.groupValues[1]
+
+            val modelMatch = Regex("\"model\"\\s*:\\s*\"([^\"]+)\"").find(text)
+            if (modelMatch != null) model = modelMatch.groupValues[1]
+
+            // 把名称切开，分离模型
+            var pureName = name
+            if (name.contains(" || ")) {
+                pureName = name.substringBefore(" || ")
+                if (model == "未知模型") model = name.substringAfter(" || ")
+            }
+
+            return listOf(pureName, author, "0:00", "0", "120", model)
+        } catch (e: Exception) {
+            return emptyList()
+        }
+    }
+
+    /**
+     * ★ 1(b) 全量解析：点击时加载，解析完整 JSON 或 SkyStudio 文本
+     */
+    fun parseFullSheet(file: File): ParsedSheet? {
+        if (!file.exists() || file.length() == 0L) return null
+        try {
+            val rawText = file.readText().trim()
+            if (rawText.isEmpty()) return null
+
+            // 尝试识别 SkyStudio
+            if (!rawText.startsWith("[") && !rawText.startsWith("{")) {
+                // Base64 尝试
+                try {
+                    val decodedBytes = Base64.decode(rawText, Base64.DEFAULT)
+                    val decodedStr = String(decodedBytes, Charsets.UTF_8)
+                    val parsed = parseSkyStudioText(decodedStr, file.nameWithoutExtension)
+                    if (parsed != null) return parsed
+                } catch (_: Exception) {}
+
+                // 纯文本尝试
+                val parsed = parseSkyStudioText(rawText, file.nameWithoutExtension)
+                if (parsed != null) return parsed
+            }
+
+            // JSON 解析
+            val rootArray = org.json.JSONArray(rawText)
+            if (rootArray.length() == 0) return null
+            val root = rootArray.optJSONObject(0) ?: return null
+            
             val songName = root.optString("name", "未命名").trim()
             val author = root.optString("author", "未知作者").trim()
             val bpm = root.optString("bpm", "120")
@@ -48,75 +99,83 @@ object FloatingWindowHelpers {
             val totalNotes = notesArr.length()
             if (totalNotes == 0) return null
 
-            // ★ 核心优化：预分配列表容量，避免 ArrayList 内部多次扩容
             val notesList = ArrayList<Pair<Long, Int>>(totalNotes)
-
             var maxTime = 0L
             for (i in 0 until totalNotes) {
                 val noteObj = notesArr.getJSONObject(i)
                 val time = noteObj.optLong("time", 0L)
                 val keyStr = noteObj.optString("key", "")
                 
-                // 提取 1KeyXX 的数字，比 replace 更快
                 val keyIndex = if (keyStr.startsWith("1Key")) {
                     keyStr.substring(4).toIntOrNull() ?: 0
                 } else {
                     keyStr.toIntOrNull() ?: 0
                 }
 
-                // 添加到列表
                 notesList.add(Pair(time, keyIndex))
                 if (time > maxTime) maxTime = time
             }
 
-            // 计算总时长文本
             val duration = calculateDuration(notesList)
-
             return ParsedSheet(songName, author, duration, bpm, model, notesList)
-
         } catch (e: Exception) {
-            e.printStackTrace()
             return null
         }
     }
 
-    /**
-     * 获取本地文件简单信息用于列表显示
-     */
-    fun readLocalFileInfo(file: File): List<String> {
-        // 这个函数只用于 UI 显示，不会频繁调用，但在悬浮窗列表有大量文件时仍然产生 I/O 开销。
-        // 实际上通过缓存可以极大地优化
-        return try {
-            val parsed = parseLocalSheet(file) ?: return listOf(file.nameWithoutExtension, "未知作者", "0:00", "0", "120", "", "暂无模型")
-            listOf(
-                parsed.songName,
-                parsed.author,
-                parsed.duration,
-                parsed.notes.size.toString(),
-                "",
-                parsed.bpm,
-                parsed.model
-            )
+    private fun parseSkyStudioText(text: String, fileName: String): ParsedSheet? {
+        try {
+            var bpm = "120"
+            var durationMs = 30000L
+            var songName = fileName
+            var author = "SkyStudio"
+
+            val notesList = ArrayList<Pair<Long, Int>>()
+
+            text.lines().forEach { line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("\"bpm\"")) {
+                    bpm = trimmed.substringAfter("=").replace("\"", "").trim()
+                } else if (trimmed.startsWith("\"duration\"")) {
+                    val durSec = trimmed.substringAfter("=").replace("\"", "").trim().toFloatOrNull() ?: 30f
+                    durationMs = (durSec * 1000).toLong()
+                } else if (trimmed.startsWith("\"name\"")) {
+                    val name = trimmed.substringAfter("=").replace("\"", "").trim()
+                    if (name.isNotEmpty()) songName = name
+                } else if (trimmed.startsWith("[") && trimmed.contains("]")) {
+                    val timeStr = trimmed.substringAfter("[").substringBefore("]")
+                    val time = timeStr.toLongOrNull() ?: 0L
+                    val keysStr = trimmed.substringAfter("=").replace("\"", "").trim()
+
+                    if (keysStr.isNotEmpty()) {
+                        val keys = keysStr.split(",").map { it.trim() }
+                        for (k in keys) {
+                            val keyIndex = k.replace("1Key", "").toIntOrNull()?.minus(1) ?: -1
+                            if (keyIndex in 0..14) {
+                                notesList.add(Pair(time, keyIndex))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (notesList.isEmpty()) return null
+            notesList.sortBy { it.first }
+            val actualDuration = if (notesList.isNotEmpty()) notesList.last().first + 1000 else durationMs
+            
+            return ParsedSheet(songName, author, formatDurationMs(actualDuration), bpm, "SkyStudio", notesList)
         } catch (e: Exception) {
-            listOf(file.nameWithoutExtension, "读取异常", "0:00", "0", "120", "", "暂无模型")
+            return null
         }
     }
 
-    /**
-     * 计算时长 00:00 形式
-     */
     fun calculateDuration(notes: List<Pair<Long, Int>>): String {
         if (notes.isEmpty()) return "0:00"
         var maxTime = 0L
-        for (note in notes) {
-            if (note.first > maxTime) maxTime = note.first
-        }
+        for (note in notes) { if (note.first > maxTime) maxTime = note.first }
         return formatDurationMs(maxTime)
     }
 
-    /**
-     * 格式化毫秒到 分:秒
-     */
     fun formatDurationMs(ms: Long): String {
         val totalSec = ms / 1000
         val min = totalSec / 60
@@ -124,31 +183,11 @@ object FloatingWindowHelpers {
         return String.format(Locale.US, "%d:%02d", min, sec)
     }
 
-    /**
-     * 格式化倍速显示
-     */
-    fun formatSpeed(speed: Float): String {
-        return String.format(Locale.US, "%.1fx", speed)
-    }
+    fun formatSpeed(speed: Float): String = String.format(Locale.US, "%.1fx", speed)
 
-    /**
-     * 将小数转速转成保留一位的小数
-     */
     fun roundSpeed(speed: Float): Float {
         if (speed < 0.5f) return 0.5f
         if (speed > 3.0f) return 3.0f
-        // 四舍五入到 1 位小数
-        return try {
-            BigDecimal(speed.toString()).setScale(1, RoundingMode.HALF_UP).toFloat()
-        } catch (e: Exception) {
-            1.0f
-        }
-    }
-
-    /**
-     * 用于缓存文件的唯一标识符生成
-     */
-    fun buildSheetCacheKey(filePath: String, mode: Int): String {
-        return "${filePath}#${mode}"
+        return try { BigDecimal(speed.toString()).setScale(1, RoundingMode.HALF_UP).toFloat() } catch (e: Exception) { 1.0f }
     }
 }

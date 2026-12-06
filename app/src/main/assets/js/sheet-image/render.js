@@ -256,7 +256,7 @@ export function drawPageToCanvas(canvas, page, pageIndex, globalStartIndex, page
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; 
   ctx.font = '600 ' + (safeSt.logoSize * 1.2) + 'px ' + FONT_STACK; 
   ctx.fillStyle = safeSt.logoColor || '#7DD3FC';
-  ctx.fillText('✨ SkyMusic', m.width / 2, footY);
+  ctx.fillText('✦ SkyMusic', m.width / 2, footY);
 }
 
 export function previewScaleFor(rows, st, infoItemCount, rowsPerPage, cols) {

@@ -59,12 +59,12 @@ export async function checkForUpdates(onStatusChange) {
         const downloadUrl = latestRelease.html_url;
         
         if (isNewerVersion(currentVersion, latestVersion)) {
-            const confirmUpdate = confirm(`🎉 发现新版本：${latestVersion}\n当前版本：v${currentVersion}\n\n是否前往 GitHub 下载更新？`);
+            const confirmUpdate = confirm(` 发现新版本：${latestVersion}\n当前版本：v${currentVersion}\n\n是否前往 GitHub 下载更新？`);
             if (confirmUpdate) {
                 openExternalLink(downloadUrl);
             }
         } else {
-            alert(`✨ 当前已是最新版本 (v${currentVersion})`);
+            alert(`✦ 当前已是最新版本 (v${currentVersion})`);
         }
     } catch (err) {
         console.error('[UpdateChecker]', err);

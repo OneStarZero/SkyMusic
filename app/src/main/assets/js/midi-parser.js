@@ -68,7 +68,6 @@ function applyLongNoteFilterIfEnabled(notes, activeModel, logger) {
     const maxDurMs = 1000;
     let removedCount = 0;
     
-    // ★ 修复数学不对的 Bug：使用 Set 记录真正的长音，避免由于音符毫秒级重叠导致的重复计数
     const uniqueKept = new Set();
     
     const kept = notes.filter(n => {
@@ -80,7 +79,6 @@ function applyLongNoteFilterIfEnabled(notes, activeModel, logger) {
         return true;
     });
 
-    // 修正日志计算，确保剔除数完全准确
     const actualRemoved = notes.length - kept.length;
     if (typeof logger === 'function') {
         logger(`[2] 自动过滤长音已开启（>${maxDurMs}ms）：剔除长音 -${actualRemoved} 个，剩余 ${kept.length} 个`);
@@ -292,10 +290,10 @@ export function initMidi() {
         if (toggleEl) {
             toggleEl.hidden = !active;
             if (state === 'paused') {
-                toggleEl.textContent = '▶️';
+                toggleEl.textContent = '▶';
                 toggleEl.classList.add('is-paused');
             } else {
-                toggleEl.textContent = '⏸';
+                toggleEl.textContent = 'II';
                 toggleEl.classList.remove('is-paused');
             }
         }
@@ -430,7 +428,6 @@ export function initMidi() {
     }
 
     dropZone.addEventListener('click', (e) => {
-        // 如果是 App 环境，拦截点击，直接调起原生选择器
         if (typeof window.AndroidBridge !== 'undefined' && window.AndroidBridge.openMidiPicker) {
             e.preventDefault();
             e.stopPropagation();
@@ -471,7 +468,7 @@ export function initMidi() {
         stopAllPreview();
 
         dropZone.classList.add('has-file');
-        dropText.innerHTML = `✅ 已选择：<br><span class="filename">${fileName}</span>`;
+        dropText.innerHTML = `◈ 已选择：<br><span class="filename">${fileName}</span>`;
 
         let rawName = fileName.replace(/\.[^.]+$/, '');
         let songTitle = rawName, originalAuthor = '';
@@ -550,7 +547,7 @@ export function initMidi() {
             if (srcPanel && isPreviewSupported()) srcPanel.hidden = false;
             updateSrcHint();
         } catch (err) {
-            statusDiv.textContent = '❌ 解析失败';
+            statusDiv.textContent = '✕ 解析失败';
             showToast('解析失败: ' + err.message, 'error');
             dropZone.classList.remove('has-file');
             dropText.textContent = "点击选择或拖拽 MIDI 文件";
@@ -637,7 +634,7 @@ export function initMidi() {
                     finalNotes.forEach(g => g.keys.forEach(k => allNotes.push({ time: g.time, key: k })));
                 }
 
-                logDiv.textContent += `✅ 最终输出音符: ${allNotes.length} 个\n`;
+                logDiv.textContent += `◈ 最终输出音符: ${allNotes.length} 个\n`;
 
                 let originalBpm = currentMidiData.header.tempos.length > 0 ? currentMidiData.header.tempos[0].bpm : 120;
                 let studioSpeed = Math.round(originalBpm * (700 / 120));
@@ -651,14 +648,61 @@ export function initMidi() {
                 const finalAuthor = document.getElementById('authorInput').value.trim() || '未知作者';
                 const finalTranscriber = document.getElementById('transcriberInput').value.trim() || '_OneStar';
 
-                const skyStudioData = [{ name: finalSongName, author: finalAuthor, transcribedBy: finalTranscriber, isComposed: false, bpm: studioSpeed, bitsPerPage: 16, pitchLevel: 0, isEncrypted: false, songNotes: allNotes, model: modelName }];
+                const totalDurationSec = ((allNotes[allNotes.length - 1].time - allNotes[0].time) / 1000).toFixed(2);
+
+                // ★ 终极元数据：把一切能想到的细节都写进 JSON
+                const fullMetadata = {
+                    // 核心信息
+                    name: finalSongName,
+                    author: finalAuthor,
+                    transcribedBy: finalTranscriber,
+                    model: modelName,
+                    
+                    // 播放参数
+                    bpm: studioSpeed,
+                    keyCount: 15,
+                    bitsPerPage: 16,
+                    pitchLevel: 0,
+                    isComposed: false,
+                    isEncrypted: false,
+                    
+                    // 歌曲统计数据
+                    totalNotes: allNotes.length,
+                    durationSec: parseFloat(totalDurationSec),
+                    originalBpm: originalBpm,
+                    pitchShift: shift,
+                    
+                    // 环境与生成细节
+                    generateDate: new Date().toISOString().replace('T', ' ').substring(0, 19),
+                    originalTracksCount: currentMidiData.tracks.length,
+                    extractedTracks: Array.from(selectedTrackIndices).map(i => currentMidiData.tracks[i].name || `Track ${i+1}`).join(' | '),
+                    instrumentsUsed: Array.from(new Set(currentMidiData.tracks.filter((t,i)=>selectedTrackIndices.has(i)).map(t=>t.instrument.name||'Unknown'))).join(', '),
+                    mergeChordWindowMs: mergeWindowMs,
+                    longNoteFiltered: document.getElementById('filterLongNotesSwitch')?.classList.contains('active'),
+                    
+                    // 用户代理环境
+                    generator: "SkyMusic",
+                    userAgent: navigator.userAgent,
+                    
+                    // 音符数据放在最尾部
+                    songNotes: allNotes 
+                };
+
+                const skyStudioData = [fullMetadata];
                 pendingTxtContent = JSON.stringify(skyStudioData);
 
-                lastConvertContext = { sheet: skyStudioData[0], songName: finalSongName, baseSongName: baseSongName, author: finalAuthor, model: modelName, transcriber: finalTranscriber, bpm: studioSpeed, toleranceMs: mergeWindowMs > 0 ? mergeWindowMs : 25, keyCount: 15, allNotes: allNotes };
-
-                const firstNoteTime = allNotes[0].time;
-                const lastNoteTime = allNotes[allNotes.length - 1].time;
-                const totalDurationSec = ((lastNoteTime - firstNoteTime) / 1000).toFixed(1);
+                lastConvertContext = { 
+                    sheet: skyStudioData[0], 
+                    songName: finalSongName, 
+                    baseSongName: baseSongName, 
+                    author: finalAuthor, 
+                    model: modelName, 
+                    transcriber: finalTranscriber, 
+                    bpm: studioSpeed, 
+                    toleranceMs: mergeWindowMs > 0 ? mergeWindowMs : 25, 
+                    keyCount: 15, 
+                    allNotes: allNotes 
+                };
 
                 document.getElementById('stepFinalNotes').textContent = allNotes.length;
                 document.getElementById('outDuration').textContent = `${totalDurationSec}s`;
@@ -674,7 +718,8 @@ export function initMidi() {
                 resultCard.classList.remove('fade-out');
                 resultCard.classList.add('fade-in');
                 setTimeout(() => resultCard.classList.remove('fade-in'), 500);
-                statusDiv.textContent = '✅ 提取完成！';
+                
+                statusDiv.textContent = '◈ 提取完成！';
                 setTimeout(() => resultCard.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
 
                 if (sheetPanel) sheetPanel.hidden = false;
@@ -714,14 +759,14 @@ export function initMidi() {
                 }
 
             } catch (err) {
-                statusDiv.textContent = '❌ 转换出错';
+                statusDiv.textContent = '✕ 转换出错';
                 logDiv.textContent += '错误: ' + err.message;
                 showToast(err.message, 'error');
                 if (sheetPanel) sheetPanel.hidden = true;
             } finally {
                 isConverting = false;
                 convertBtn.disabled = false;
-                convertBtn.querySelector('.btn-text').textContent = '✨ 开始提取';
+                convertBtn.querySelector('.btn-text').textContent = '✦ 开始提取';
             }
         }, 50);
     });
