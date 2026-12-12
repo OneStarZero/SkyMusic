@@ -11,7 +11,6 @@ import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -30,7 +29,6 @@ import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
@@ -117,7 +115,8 @@ class FloatingWindowService : Service() {
     private var calibrationViews = mutableListOf<TextView>()
     private var calibrationBtnContainer: LinearLayout? = null
 
-    private var keyMode = 15
+    // ★ 强制初始 15 键，设置里不再修改这个默认值
+    private var keyMode = FloatingWindowConstants.DEFAULT_KEY_MODE
     private var defaultSpeed = 1.0f
     private var clickToleranceMs = 25L
     private var ballSizeDp = 44f
@@ -133,7 +132,6 @@ class FloatingWindowService : Service() {
     private var themeDivider = "#24FFFFFF"
     private var themeTextMain = "#F8FAFC"
     private var themeTextSoft = "#94A3B8"
-    private var borderRadiusDp = 18f
 
     private val choreographer = Choreographer.getInstance()
     private var playbackStartTime = 0L
@@ -160,9 +158,7 @@ class FloatingWindowService : Service() {
                         if (p != null && p.first != -1f) pts.add(p)
                         currentIndex++
                     }
-                    if (pts.isNotEmpty()) {
-                        SkyAccessibilityService.instance?.clickPoints(pts)
-                    }
+                    if (pts.isNotEmpty()) SkyAccessibilityService.instance?.clickPoints(pts)
                 } else {
                     break
                 }
@@ -200,7 +196,8 @@ class FloatingWindowService : Service() {
         startForegroundCompact()
 
         val prefs = getSharedPreferences(FloatingWindowConstants.PREFS_NAME, MODE_PRIVATE)
-        keyMode = prefs.getInt("key_mode", 15) // ★ 强制默认 15 键
+        // ★ 不再从 prefs 读全局 keyMode，直接用 15
+        keyMode = FloatingWindowConstants.DEFAULT_KEY_MODE
         defaultSpeed = FloatingWindowHelpers.roundSpeed(prefs.getFloat("default_speed", 1.0f))
         currentSpeed = defaultSpeed
         clickToleranceMs = prefs.getLong("click_tolerance", 25L)
@@ -224,18 +221,15 @@ class FloatingWindowService : Service() {
     private fun startForegroundCompact() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(
-            CHANNEL_ID, "SkyMusic 悬浮服务", NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "保持悬浮窗与演奏服务稳定运行"; setShowBadge(false) }
+        val channel = NotificationChannel(CHANNEL_ID, "SkyMusic 悬浮服务", NotificationManager.IMPORTANCE_LOW)
+            .apply { description = "保持悬浮窗与演奏服务稳定运行"; setShowBadge(false) }
         nm.createNotificationChannel(channel)
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("SkyMusic 悬浮窗已就绪").setContentText("点击返回应用管理悬浮窗与谱面")
             .setSmallIcon(android.R.drawable.ic_media_play).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIF_ID, notification)
-        }
+        } else startForeground(NOTIF_ID, notification)
     }
 
     private fun overlayWindowType(): Int =
@@ -310,7 +304,7 @@ class FloatingWindowService : Service() {
         val drawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(bgColor)
-            cornerRadius = dp(borderRadiusDp).toFloat()
+            cornerRadius = dp(18f).toFloat()
             setStroke(dp(1f), Color.parseColor("#38FFFFFF"))
         }
         
@@ -335,9 +329,12 @@ class FloatingWindowService : Service() {
     }
 
     private fun playAppearAnimation(target: View) {
-        target.alpha = 0f; target.scaleX = 0.94f; target.scaleY = 0.94f
+        target.alpha = 0f
+        target.scaleX = 0.94f
+        target.scaleY = 0.94f
         target.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(190)
+        target.animate()
+            .alpha(1f).scaleX(1f).scaleY(1f).setDuration(190)
             .setInterpolator(DecelerateInterpolator())
             .withEndAction { target.setLayerType(View.LAYER_TYPE_NONE, null) }
             .start()
@@ -356,7 +353,9 @@ class FloatingWindowService : Service() {
 
     private fun findIndexByTimeMs(targetMs: Long): Int {
         if (songData.isEmpty()) return 0
-        var low = 0; var high = songData.size - 1; var ans = songData.size - 1
+        var low = 0
+        var high = songData.size - 1
+        var ans = songData.size - 1
         while (low <= high) {
             val mid = (low + high) ushr 1
             if (songData[mid].first >= targetMs) { ans = mid; high = mid - 1 } else { low = mid + 1 }
@@ -369,28 +368,40 @@ class FloatingWindowService : Service() {
         val clamped = targetIdx.coerceIn(0, songData.size - 1)
         val wasPlaying = isPlaying
         if (wasPlaying) stopPlayback()
-        currentIndex = clamped; lastRenderedNoteIndex = -1; updatePlayerUI(force = true)
+        currentIndex = clamped
+        lastRenderedNoteIndex = -1
+        updatePlayerUI(force = true)
         if (wasPlaying) startPlayback()
     }
 
     private fun showJumpToNoteDialog() {
-        if (songData.isEmpty()) { Toast.makeText(this, "暂无音符数据", Toast.LENGTH_SHORT).show(); return }
+        if (songData.isEmpty()) {
+            Toast.makeText(this, "暂无音符数据", Toast.LENGTH_SHORT).show()
+            return
+        }
         val maxNote = songData.size
         val dialogTheme = ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         val input = EditText(dialogTheme).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER; hint = "输入音符序号 (1 ~ $maxNote)"
-            setText((currentIndex + 1).coerceIn(1, maxNote).toString()); setSelection(text?.length ?: 0)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = "输入音符序号 (1 ~ $maxNote)"
+            setText((currentIndex + 1).coerceIn(1, maxNote).toString())
+            setSelection(text?.length ?: 0)
         }
-        val container = FrameLayout(dialogTheme).apply { setPadding(dp(20f), dp(12f), dp(20f), dp(4f)); addView(input) }
+        val container = FrameLayout(dialogTheme).apply {
+            setPadding(dp(20f), dp(12f), dp(20f), dp(4f))
+            addView(input)
+        }
         val dialog = AlertDialog.Builder(dialogTheme)
             .setTitle("跳转到指定音符").setMessage("当前第 ${(currentIndex + 1).coerceAtMost(maxNote)} / $maxNote 个音符")
             .setView(container)
             .setPositiveButton("跳转") { _, _ ->
                 val num = input.text.toString().trim().toIntOrNull()
                 if (num == null || num < 1 || num > maxNote) {
-                    Toast.makeText(this, "请输入 1 到 $maxNote 之间的音符数", Toast.LENGTH_SHORT).show(); return@setPositiveButton
+                    Toast.makeText(this, "请输入 1 到 $maxNote 之间的音符数", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
                 }
-                jumpToNoteIndex(num - 1); Toast.makeText(this, "已跳转到第 $num 个音符", Toast.LENGTH_SHORT).show()
+                jumpToNoteIndex(num - 1)
+                Toast.makeText(this, "已跳转到第 $num 个音符", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("取消", null).create()
         showOverlayDialog(dialog, showSoftInput = true)
@@ -401,7 +412,10 @@ class FloatingWindowService : Service() {
             @Suppress("UNCHECKED_CAST")
             val incoming = intent.getSerializableExtra("song_data") as? ArrayList<Pair<Long, Int>>
             if (incoming != null) {
-                songData = incoming; stopPlayback(); currentIndex = 0; lastRenderedNoteIndex = -1
+                songData = incoming
+                stopPlayback()
+                currentIndex = 0
+                lastRenderedNoteIndex = -1
                 currentSongName = intent.getStringExtra("song_name") ?: "App 发送谱面"
                 currentAuthor = intent.getStringExtra("song_author") ?: "未知作者"
                 currentModel = intent.getStringExtra("song_model") ?: ""
@@ -419,8 +433,10 @@ class FloatingWindowService : Service() {
     private fun createFloatingWindow() {
         try {
             floatView = FrameLayout(this).apply { setBackgroundColor(Color.TRANSPARENT) }
-            val type = overlayWindowType(); val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            val dm = resources.displayMetrics; val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val type = overlayWindowType()
+            val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            val dm = resources.displayMetrics
+            val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val ballPx = dp(ballSizeDp)
 
             panelParams = WindowManager.LayoutParams(
@@ -428,19 +444,18 @@ class FloatingWindowService : Service() {
                 type, flags, PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.START; x = (dm.widthPixels * 0.06f).toInt(); y = (dm.heightPixels * 0.16f).toInt() }
 
-            ballParams = WindowManager.LayoutParams(
-                ballPx, ballPx, type, flags, PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.START; x = dp(18f); y = (dm.heightPixels * 0.25f).toInt() }
+            ballParams = WindowManager.LayoutParams(ballPx, ballPx, type, flags, PixelFormat.TRANSLUCENT)
+                .apply { gravity = Gravity.TOP or Gravity.START; x = dp(18f); y = (dm.heightPixels * 0.25f).toInt() }
 
             val pw = calcPlayerWidth(dm.widthPixels, land)
-            playerParams = WindowManager.LayoutParams(
-                pw, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.START; x = ((dm.widthPixels - pw) / 2).coerceAtLeast(0); y = (dm.heightPixels - dp(165f)).coerceAtLeast(0) }
+            playerParams = WindowManager.LayoutParams(pw, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT)
+                .apply { gravity = Gravity.TOP or Gravity.START; x = ((dm.widthPixels - pw) / 2).coerceAtLeast(0); y = (dm.heightPixels - dp(165f)).coerceAtLeast(0) }
 
             windowManager.addView(floatView, ballParams)
             showMiniBall()
         } catch (_: Exception) {
-            Toast.makeText(this, "悬浮窗启动失败", Toast.LENGTH_SHORT).show(); stopSelf()
+            Toast.makeText(this, "悬浮窗启动失败", Toast.LENGTH_SHORT).show()
+            stopSelf()
         }
     }
 
@@ -450,9 +465,7 @@ class FloatingWindowService : Service() {
         view.setOnTouchListener { v, e ->
             if (locked()) return@setOnTouchListener false
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    ix = params.x; iy = params.y; tx = e.rawX; ty = e.rawY; dragging = false; true
-                }
+                MotionEvent.ACTION_DOWN -> { ix = params.x; iy = params.y; tx = e.rawX; ty = e.rawY; dragging = false; true }
                 MotionEvent.ACTION_MOVE -> {
                     if (e.pointerCount != 1) return@setOnTouchListener true
                     val dx = e.rawX - tx; val dy = e.rawY - ty
@@ -467,10 +480,7 @@ class FloatingWindowService : Service() {
                     }
                     true
                 }
-                MotionEvent.ACTION_UP -> {
-                    if (!dragging && e.pointerCount == 1) v.performClick()
-                    dragging = false; true
-                }
+                MotionEvent.ACTION_UP -> { if (!dragging && e.pointerCount == 1) v.performClick(); dragging = false; true }
                 else -> false
             }
         }
@@ -480,7 +490,6 @@ class FloatingWindowService : Service() {
         if (!this::floatView.isInitialized) return
         isMiniMode = true; isPlayerMode = false; panelRootView = null; playerRootView = null
         floatView.removeAllViews()
-
         val ballPx = dp(ballSizeDp)
         ballParams.width = ballPx; ballParams.height = ballPx
         clampWindowParams(ballParams, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
@@ -494,7 +503,6 @@ class FloatingWindowService : Service() {
     }
 
     private fun captureCurrentScrollY() { if (this::scrollView.isInitialized) lastScrollY = scrollView.scrollY }
-
     private fun restoreScrollY() {
         if (!this::scrollView.isInitialized) return
         val targetY = lastScrollY
@@ -604,14 +612,10 @@ class FloatingWindowService : Service() {
         }
 
         sectionTitle("键位与校准")
+        // ★ 去掉了「默认键位」入口，只保留校准
         item("15 键校准", "标准 5×3 网格") { if (checkAccessibility()) startCalibration(15) }
         item("9 键校准", "标准 3×3 网格") { if (checkAccessibility()) startCalibration(9) }
-        item("默认键位", "当前 ${keyMode} 键") {
-            keyMode = if (keyMode == 15) 9 else 15
-            prefs.edit().putInt("key_mode", keyMode).apply()
-            loadKeyPositions()
-            refreshSettingsKeepScroll()
-        }
+        // 移除默认键位设置项
 
         sectionTitle("演奏")
         listContainer.addView(
@@ -671,7 +675,8 @@ class FloatingWindowService : Service() {
     private fun addSongToList(songName: String, author: String, duration: String, notes: Int, bpm: String, model: String, file: File?, onClick: () -> Unit) {
         if (!this::listContainer.isInitialized) return
         val pathKey = file?.absolutePath ?: "__memory__"
-        val songMode = songKeyModeMap[pathKey] ?: keyMode
+        // ★ 获取该谱面自己的按键，如果没有则用全局 15 键
+        val songMode = songKeyModeMap[pathKey] ?: FloatingWindowConstants.DEFAULT_KEY_MODE
         val pureName = if (songName.contains(" || ")) songName.substringBefore(" || ") else songName
         val modelName = when { model.isNotBlank() -> model; songName.contains(" || ") -> songName.substringAfter(" || "); else -> "未知模型" }
         
@@ -689,6 +694,7 @@ class FloatingWindowService : Service() {
         }
 
         btns.addView(iconBtn("ⓘ") { showSongDetailDialog(pureName, author, duration, notes, bpm, modelName, file, songMode) })
+        // 点击这里会切换该谱面的键位
         btns.addView(iconBtn(if (songMode == 15) "15" else "9", c(themeAccent)) {
             val nm = if (songMode == 15) 9 else 15
             songKeyModeMap[pathKey] = nm
@@ -812,10 +818,7 @@ class FloatingWindowService : Service() {
 
     private fun togglePlayback() {
         if (songData.isEmpty() || !checkAccessibility()) return
-        if (isPlaying) stopPlayback() else {
-            if (currentIndex >= songData.size) currentIndex = 0
-            startPlayback()
-        }
+        if (isPlaying) stopPlayback() else { if (currentIndex >= songData.size) currentIndex = 0; startPlayback() }
         updatePlayerUI(force = true)
     }
 
@@ -846,7 +849,8 @@ class FloatingWindowService : Service() {
     private fun stopPlayback() { isPlaying = false; choreographer.removeFrameCallback(frameCallback) }
 
     private fun directLoadLocalFile(file: File) {
-        val mode = songKeyModeMap[file.absolutePath] ?: keyMode
+        // ★ 如果当前谱面没单独设键位，默认走 15 键
+        val mode = songKeyModeMap[file.absolutePath] ?: FloatingWindowConstants.DEFAULT_KEY_MODE
         val cacheKey = FloatingWindowHelpers.buildSheetCacheKey(file.absolutePath, mode)
         val cachedEntry = getCachedLoadedSheet(cacheKey, file)
         if (cachedEntry != null) { applyLoadedSheet(cachedEntry, mode); return }
@@ -868,7 +872,7 @@ class FloatingWindowService : Service() {
         songData = entry.notes; currentIndex = 0
         currentSongName = entry.songName; currentAuthor = entry.author; currentBpm = entry.bpm; currentModel = entry.model
         currentNotesCount = entry.notesCount; currentDuration = entry.duration
-        if (keyPositions.size != mode) loadKeyPositions(mode) // ★ 重点：只有尺寸不匹配时才重新加载当前谱面对应的键位
+        if (keyPositions.size != mode) loadKeyPositions(mode)
         preparePlay()
     }
 

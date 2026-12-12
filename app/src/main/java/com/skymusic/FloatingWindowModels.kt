@@ -44,4 +44,7 @@ internal object FloatingWindowConstants {
     const val LOCAL_SHEETS_PATH = "$BASE_PATH/LocalSheets"
     const val MAX_CACHED_SHEETS = 8
     const val PREFS_NAME = "SkyMusicPrefs"
+    
+    // ★ 新增：强制默认 15 键
+    const val DEFAULT_KEY_MODE = 15
 }

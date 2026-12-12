@@ -280,45 +280,46 @@ document.addEventListener('DOMContentLoaded', () => {
             window.AndroidBridge.openMidiPicker();
         }
     });
+
+    // 实时权限刷新回调，确保每次状态变化都会重绘 toolbar
+    window.onNativeStateSync = function(rawState) {
+        try {
+            const state = typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
+            if (!state) return;
+            
+            const btnOverlay = document.getElementById('btn-toolbar-overlay');
+            const btnA11y = document.getElementById('btn-toolbar-a11y');
+
+            if (btnOverlay) {
+                if (state.hasOverlay) {
+                    btnOverlay.textContent = '✅ 悬浮窗权限';
+                    btnOverlay.style.color = '#86EFAC';
+                    btnOverlay.style.borderColor = 'rgba(134,239,172,0.3)';
+                    btnOverlay.style.background = 'rgba(134,239,172,0.1)';
+                } else {
+                    btnOverlay.textContent = '❌ 悬浮窗权限';
+                    btnOverlay.style.color = '#F87171';
+                    btnOverlay.style.borderColor = 'rgba(248,113,113,0.3)';
+                    btnOverlay.style.background = 'rgba(248,113,113,0.1)';
+                }
+            }
+
+            if (btnA11y) {
+                if (state.hasAccessibility) {
+                    btnA11y.textContent = '✅ 无障碍权限';
+                    btnA11y.style.color = '#86EFAC';
+                    btnA11y.style.borderColor = 'rgba(134,239,172,0.3)';
+                    btnA11y.style.background = 'rgba(134,239,172,0.1)';
+                } else {
+                    btnA11y.textContent = '❌ 无障碍权限';
+                    btnA11y.style.color = '#F87171';
+                    btnA11y.style.borderColor = 'rgba(248,113,113,0.3)';
+                    btnA11y.style.background = 'rgba(248,113,113,0.1)';
+                }
+            }
+        } catch (_) {}
+    };
 });
-
-window.onNativeStateSync = function(rawState) {
-    try {
-        const state = typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
-        if (!state) return;
-        
-        const btnOverlay = document.getElementById('btn-toolbar-overlay');
-        const btnA11y = document.getElementById('btn-toolbar-a11y');
-
-        if (btnOverlay) {
-            if (state.hasOverlay) {
-                btnOverlay.textContent = '✅ 悬浮窗权限';
-                btnOverlay.style.color = '#86EFAC';
-                btnOverlay.style.borderColor = 'rgba(134,239,172,0.3)';
-                btnOverlay.style.background = 'rgba(134,239,172,0.1)';
-            } else {
-                btnOverlay.textContent = '❌ 悬浮窗权限';
-                btnOverlay.style.color = '#F87171';
-                btnOverlay.style.borderColor = 'rgba(248,113,113,0.3)';
-                btnOverlay.style.background = 'rgba(248,113,113,0.1)';
-            }
-        }
-
-        if (btnA11y) {
-            if (state.hasAccessibility) {
-                btnA11y.textContent = '✅ 无障碍权限';
-                btnA11y.style.color = '#86EFAC';
-                btnA11y.style.borderColor = 'rgba(134,239,172,0.3)';
-                btnA11y.style.background = 'rgba(134,239,172,0.1)';
-            } else {
-                btnA11y.textContent = '❌ 无障碍权限';
-                btnA11y.style.color = '#F87171';
-                btnA11y.style.borderColor = 'rgba(248,113,113,0.3)';
-                btnA11y.style.background = 'rgba(248,113,113,0.1)';
-            }
-        }
-    } catch (_) {}
-};
 </script>
 
 <script type="module" src="./js/main.js"></script>
