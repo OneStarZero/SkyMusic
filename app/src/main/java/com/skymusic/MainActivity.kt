@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,10 +14,12 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
-import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.webkit.*
-import android.widget.Toast
+import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -38,6 +41,13 @@ class MainActivity : AppCompatActivity() {
     private var density = 1f
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    // ★ 原生 Toolbar 控件
+    private var btnOverlay: TextView? = null
+    private var btnAccessibility: TextView? = null
+    private var btnRefreshBg: TextView? = null
+    private var btnFloatBall: TextView? = null
+    private var topBarScroll: HorizontalScrollView? = null
+
     private val midiPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK && result.data != null) {
             val midiPath = result.data?.getStringExtra("midiPath")
@@ -56,13 +66,14 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // ★ 开启沉浸式全屏，防止顶部被状态栏遮挡
+        // 开启沉浸式全屏
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.hide(WindowInsetsCompat.Type.statusBars())
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
+        // 全局崩溃拦截
         Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
             try {
                 val sw = StringWriter()
@@ -78,6 +89,14 @@ class MainActivity : AppCompatActivity() {
 
         density = resources.displayMetrics.density
         requestLegacyStorageIfNeeded()
+
+        val prefs = getSharedPreferences("SkyMusicPrefs", MODE_PRIVATE)
+        val bgTop = prefs.getString("theme_bg_top", "#0B1120") ?: "#0B1120"
+        val accent = prefs.getString("theme_accent", "#7DD3FC") ?: "#7DD3FC"
+
+        val rootLayout = FrameLayout(this).apply {
+            setBackgroundColor(safeColor(bgTop, "#0B1120"))
+        }
 
         webViewInstance = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -103,15 +122,104 @@ class MainActivity : AppCompatActivity() {
             loadUrl("file:///android_asset/index.html")
         }
 
-        setContentView(webViewInstance)
+        rootLayout.addView(webViewInstance, FrameLayout.LayoutParams(-1, -1))
+
+        // ==================== 原生悬浮工具栏 (移至左上角) ====================
+        val barScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+        }
+        topBarScroll = barScroll
+
+        val barContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(5), dp(6), dp(5))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.parseColor("#990B1120"))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1).coerceAtLeast(1), Color.parseColor("#33FFFFFF"))
+            }
+        }
+
+        fun createActionBtn(label: String, strokeHex: String = "#33FFFFFF", onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                textSize = 11.5f
+                setTextColor(Color.parseColor("#F8FAFC"))
+                gravity = Gravity.CENTER
+                setSingleLine(true)
+                ellipsize = TextUtils.TruncateAt.MARQUEE
+                marqueeRepeatLimit = -1
+                isSelected = true
+                setPadding(dp(9), dp(5), dp(9), dp(5))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(Color.parseColor("#551E293B"))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1).coerceAtLeast(1), safeColor(strokeHex, "#33FFFFFF"))
+                }
+                setOnClickListener { view ->
+                    view.animate()
+                        .scaleX(0.92f).scaleY(0.92f).setDuration(80)
+                        .withEndAction {
+                            view.animate().scaleX(1f).scaleY(1f)
+                                .setInterpolator(OvershootInterpolator(1.6f)).setDuration(140).start()
+                        }.start()
+                    onClick()
+                }
+            }
+        }
+
+        btnOverlay = createActionBtn("开启悬浮窗") { openOverlayPermissionSettings() }
+        btnAccessibility = createActionBtn("无障碍权限") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        btnRefreshBg = createActionBtn("刷新背景") {
+            webViewInstance?.evaluateJavascript("if (window.refreshRandomBackground) window.refreshRandomBackground();", null)
+            Toast.makeText(this, "✨ 正在刷新星空背景", Toast.LENGTH_SHORT).show()
+        }
+        btnFloatBall = createActionBtn("开启悬浮球", accent) {
+            if (!hasOverlayPermission()) {
+                Toast.makeText(this, "请先开启悬浮窗权限", Toast.LENGTH_SHORT).show()
+                openOverlayPermissionSettings()
+            } else {
+                startFloatingServiceSafe()
+                Toast.makeText(this, "🚀 悬浮球已启动", Toast.LENGTH_SHORT).show()
+                pushBridgeStateToWeb()
+            }
+        }
+
+        val gap = dp(5)
+        barContainer.addView(btnOverlay)
+        barContainer.addView(Space(this).apply { layoutParams = LinearLayout.LayoutParams(gap, 1) })
+        barContainer.addView(btnAccessibility)
+        barContainer.addView(Space(this).apply { layoutParams = LinearLayout.LayoutParams(gap, 1) })
+        barContainer.addView(btnRefreshBg)
+        barContainer.addView(Space(this).apply { layoutParams = LinearLayout.LayoutParams(gap, 1) })
+        barContainer.addView(btnFloatBall)
+
+        barScroll.addView(barContainer)
         
-        // 避免被导航栏或状态栏遮挡，设置底部内边距等（如果适用）
-        ViewCompat.setOnApplyWindowInsetsListener(webViewInstance!!) { v, insets ->
+        // ★ 关键修改：Gravity.TOP or Gravity.START（靠左上），并留出 margin
+        rootLayout.addView(barScroll, FrameLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.TOP or Gravity.START
+            topMargin = dp(40) // 避开状态栏
+            leftMargin = dp(16) // 左侧间距
+        })
+
+        // 避免被导航栏或状态栏遮挡
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(0, systemBars.top, 0, systemBars.bottom)
             insets
         }
 
+        setContentView(rootLayout)
+        refreshPermissionIndicators()
+        
         mainHandler.postDelayed({ pushBridgeStateToWeb() }, 100)
 
         PreviewBridge.setOnStateChange { state, progressMs, totalMs ->
@@ -132,20 +240,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        ToolbarOverlayService.start(this)
+        refreshPermissionIndicators()
         pushBridgeStateToWeb()
-        // 延迟多次推送，确保网页 DOM 完全渲染后能收到正确的环境状态
         mainHandler.postDelayed({ pushBridgeStateToWeb() }, 300)
         mainHandler.postDelayed({ pushBridgeStateToWeb() }, 1000)
     }
 
-    // ★ 移除了 onPause() 里的 ToolbarOverlayService.stop(this)，避免误杀
-    // 改为在真正销毁时清理
-
     override fun onDestroy() {
         PreviewBridge.stop()
         PreviewBridge.setOnStateChange(null)
-        ToolbarOverlayService.stop(this)
         webViewInstance?.apply {
             stopLoading()
             removeJavascriptInterface("AndroidBridge")
@@ -168,14 +271,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun hasOverlayPermission(): Boolean {
+    private fun hasOverlayPermission(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
     }
 
-    fun openOverlayPermissionSettings() {
+    private fun openOverlayPermissionSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (e: Exception) {}
         }
+    }
+
+    private fun startFloatingServiceSafe(extraIntent: Intent? = null) {
+        val intent = extraIntent ?: Intent(this, FloatingWindowService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    private fun refreshPermissionIndicators() {
+        val hasOverlay = hasOverlayPermission()
+        val hasA11y = SkyAccessibilityService.instance != null
+
+        btnOverlay?.text = if (hasOverlay) "悬浮窗√" else "开启悬浮窗"
+        btnOverlay?.setTextColor(if (hasOverlay) Color.parseColor("#86EFAC") else Color.parseColor("#F8FAFC"))
+
+        btnAccessibility?.text = if (hasA11y) "无障碍√" else "无障碍权限"
+        btnAccessibility?.setTextColor(if (hasA11y) Color.parseColor("#86EFAC") else Color.parseColor("#F8FAFC"))
     }
 
     private fun pushBridgeStateToWeb() {
@@ -198,6 +321,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun dp(value: Int): Int = (value * density).toInt()
+
+    private fun safeColor(hex: String, fallback: String): Int {
+        return try {
+            Color.parseColor(hex)
+        } catch (_: Exception) {
+            Color.parseColor(fallback)
+        }
+    }
+
     inner class WebAppInterface {
         @JavascriptInterface
         fun getAppVersion(): String {
@@ -214,7 +347,14 @@ class MainActivity : AppCompatActivity() {
         fun saveLocal(jsonString: String) = runOnUiThread { handleSaveLocal(jsonString) }
 
         @JavascriptInterface
-        fun openMidiPicker() = runOnUiThread { try { midiPickerLauncher.launch(Intent(this@MainActivity, MidiPickerActivity::class.java)) } catch (e: Exception) {} }
+        fun openMidiPicker() = runOnUiThread { 
+            try { midiPickerLauncher.launch(Intent(this@MainActivity, MidiPickerActivity::class.java)) } catch (e: Exception) {} 
+        }
+
+        @JavascriptInterface
+        fun setTopBarVisible(visible: Boolean) = runOnUiThread {
+            topBarScroll?.visibility = if (visible) View.VISIBLE else View.GONE
+        }
 
         @JavascriptInterface
         fun startFloatingWindow() = runOnUiThread {
@@ -223,8 +363,7 @@ class MainActivity : AppCompatActivity() {
                 openOverlayPermissionSettings()
             } else {
                 try {
-                    val intent = Intent(this@MainActivity, FloatingWindowService::class.java)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                    startFloatingServiceSafe()
                     Toast.makeText(this@MainActivity, "√ 悬浮球已启动", Toast.LENGTH_SHORT).show()
                     pushBridgeStateToWeb()
                 } catch (e: Exception) {
@@ -246,6 +385,7 @@ class MainActivity : AppCompatActivity() {
             return try {
                 val baseDir = File(Environment.getExternalStorageDirectory(), "SkyMusic-OneStar")
                 if (!baseDir.exists()) baseDir.mkdirs()
+
                 SheetImageExporter.export(baseDir, payloadJson) { text, percent ->
                     runOnUiThread {
                         val safeText = JSONObject.quote(text)
@@ -308,7 +448,7 @@ class MainActivity : AppCompatActivity() {
                 putExtra("song_model", payload.optString("model", ""))
                 putExtra("song_bpm", payload.optString("bpm", "0"))
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            startFloatingServiceSafe(intent)
             Toast.makeText(this, "√ 已发送至悬浮窗", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(this, "× 发送失败: ${e.message}", Toast.LENGTH_SHORT).show()

@@ -45,12 +45,14 @@ import java.util.LinkedHashMap
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
-class FloatingWindowService : Service(), AutoPlayEngine.Listener {
+class FloatingWindowService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var floatView: FrameLayout
     private lateinit var uiBuilder: FloatingWindowUiBuilder
 
+    private var isPlaying = false
+    private var currentIndex = 0
     private var songData = listOf<Pair<Long, Int>>()
     private val keyPositions = mutableListOf<Pair<Float, Float>>()
     private var currentSpeed = 1.0f
@@ -79,6 +81,8 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
     private var playerRootView: LinearLayout? = null
 
     private val handler = Handler(Looper.getMainLooper())
+    private var playRunnable: Runnable? = null
+    private var lastUiUpdateMs = 0L
     private var lastRenderedNoteIndex = -1
 
     private val appSheetsPath = FloatingWindowConstants.APP_SHEETS_PATH
@@ -106,7 +110,7 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
 
     private lateinit var playBgDrawable: GradientDrawable
     private lateinit var pauseBgDrawable: GradientDrawable
-
+    
     private var autoLayoutEnabled = true
     private var calibrationViews = mutableListOf<TextView>()
     private var calibrationBtnContainer: LinearLayout? = null
@@ -128,9 +132,6 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
     private var themeTextMain = "#F8FAFC"
     private var themeTextSoft = "#94A3B8"
 
-    // ★ 自动演奏引擎
-    private val autoPlayEngine = AutoPlayEngine()
-
     companion object {
         private const val CHANNEL_ID = FloatingWindowConstants.CHANNEL_ID
         private const val NOTIF_ID = FloatingWindowConstants.NOTIF_ID
@@ -151,8 +152,6 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
 
         playBgDrawable = uiBuilder.shapeDrawable(Color.parseColor("#22C55E"), cornerRadiusDp = 8f)
         pauseBgDrawable = uiBuilder.shapeDrawable(Color.parseColor("#EF4444"), cornerRadiusDp = 8f)
-
-        autoPlayEngine.setListener(this)
 
         startForegroundCompact()
 
@@ -176,25 +175,6 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         loadKeyPositions()
         File(appSheetsPath).mkdirs()
         File(localSheetsPath).mkdirs()
-    }
-
-    // ==================== AutoPlayEngine.Listener ====================
-
-    override fun onNoteIndexChanged(index: Int) {
-        handler.post { updatePlayerUI(force = false) }
-    }
-
-    override fun onPlayStateChanged(isPlaying: Boolean) {
-        handler.post { updatePlayerUI(force = true) }
-    }
-
-    override fun onFinished() {
-        handler.post {
-            if (isPlayerMode && this::seekBar.isInitialized) updatePlayerUI(force = true)
-            if (autoBackToList && isPlayerMode) {
-                handler.postDelayed({ if (!isMiniMode && isPlayerMode) showFullPanel(currentPage, resetScroll = false) }, 600)
-            }
-        }
     }
 
     // ==================== 基础 ====================
@@ -330,12 +310,12 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         val input = EditText(dialogTheme).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             hint = "输入音符序号 (1 ~ $maxNote)"
-            setText((autoPlayEngine.currentIndex + 1).coerceIn(1, maxNote).toString())
+            setText((currentIndex + 1).coerceIn(1, maxNote).toString())
             setSelection(text?.length ?: 0)
         }
         val container = FrameLayout(dialogTheme).apply { setPadding(dp(20f), dp(12f), dp(20f), dp(4f)); addView(input) }
         val dialog = AlertDialog.Builder(dialogTheme)
-            .setTitle("跳转到指定音符").setMessage("当前第 ${(autoPlayEngine.currentIndex + 1).coerceAtMost(maxNote)} / $maxNote 个音符")
+            .setTitle("跳转到指定音符").setMessage("当前第 ${(currentIndex + 1).coerceAtMost(maxNote)} / $maxNote 个音符")
             .setView(container)
             .setPositiveButton("跳转") { _, _ ->
                 val num = input.text.toString().trim().toIntOrNull()
@@ -343,29 +323,39 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
                     Toast.makeText(this, "请输入 1 到 $maxNote 之间的音符数", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                autoPlayEngine.seekTo(num - 1)
-                lastRenderedNoteIndex = -1
-                updatePlayerUI(force = true)
+                jumpToNoteIndex(num - 1)
                 Toast.makeText(this, "已跳转到第 $num 个音符", Toast.LENGTH_SHORT).show()
             }.setNegativeButton("取消", null).create()
         showOverlayDialog(dialog, showSoftInput = true)
     }
 
+    private fun jumpToNoteIndex(targetIdx: Int) {
+        if (songData.isEmpty()) return
+        val clamped = targetIdx.coerceIn(0, songData.size - 1)
+        val wasPlaying = isPlaying
+        if (wasPlaying) stopPlayback()
+        currentIndex = clamped
+        lastRenderedNoteIndex = -1
+        updatePlayerUI(force = true)
+        if (wasPlaying) startPlayback()
+    }
+
     private fun preparePlay() {
         if (!checkAccessibility()) return
         if (keyPositions.isEmpty() || keyPositions[0].first == -1f) { Toast.makeText(this, "请先校准键位", Toast.LENGTH_SHORT).show(); return }
-        autoPlayEngine.reset()
+        stopPlayback()
+        currentIndex = 0
         lastRenderedNoteIndex = -1
         handler.postDelayed({ showPlayerPanel(); updatePlayerUI(force = true) }, 50)
     }
 
     private fun togglePlayback() {
         if (songData.isEmpty() || !checkAccessibility()) return
-        if (autoPlayEngine.isPlaying) {
-            autoPlayEngine.stop()
+        if (isPlaying) {
+            stopPlayback()
         } else {
-            if (autoPlayEngine.currentIndex >= songData.size) autoPlayEngine.reset()
-            autoPlayEngine.start()
+            if (currentIndex >= songData.size) currentIndex = 0
+            startPlayback()
         }
         updatePlayerUI(force = true)
     }
@@ -373,8 +363,12 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
     private fun changeSpeed(delta: Float) {
         currentSpeed = FloatingWindowHelpers.roundSpeed(currentSpeed + delta)
         if (this::tvSpeed.isInitialized) tvSpeed.text = FloatingWindowHelpers.formatSpeed(currentSpeed)
-        autoPlayEngine.setSpeed(currentSpeed)
-        if (!autoPlayEngine.isPlaying) updatePlayerUI(syncSeekBar = false, force = true)
+        if (isPlaying) {
+            stopPlayback()
+            startPlayback()
+        } else {
+            updatePlayerUI(syncSeekBar = false, force = true)
+        }
     }
 
     private fun checkAccessibility(): Boolean {
@@ -382,6 +376,82 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         Toast.makeText(this, "请开启无障碍服务", Toast.LENGTH_SHORT).show()
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return false
+    }
+
+    // ==================== 0.2.1 原版演奏逻辑 ====================
+
+    private fun startPlayback() {
+        if (songData.isEmpty() || currentIndex >= songData.size) return
+        isPlaying = true
+        playRunnable = object : Runnable {
+            override fun run() {
+                if (!isPlaying || currentIndex >= songData.size) {
+                    resetPlayState()
+                    return
+                }
+                val t0 = songData[currentIndex].first
+                val pts = mutableListOf<Pair<Float, Float>>()
+                
+                // 抓取容差内的音符
+                while (currentIndex < songData.size && songData[currentIndex].first - t0 <= clickToleranceMs) {
+                    val p = keyPositions.getOrNull(songData[currentIndex].second)
+                    if (p != null && p.first != -1f) pts.add(p)
+                    currentIndex++
+                }
+                
+                // 批量注入防吞音
+                if (pts.isNotEmpty()) SkyAccessibilityService.instance?.clickPoints(pts)
+                updatePlayerUI()
+
+                if (currentIndex < songData.size) {
+                    val wait = songData[currentIndex].first - t0
+                    handler.postDelayed(this, maxOf((wait / currentSpeed).toLong(), 1L))
+                } else {
+                    resetPlayState()
+                }
+            }
+        }
+        handler.post(playRunnable!!)
+    }
+
+    private fun resetPlayState() {
+        stopPlayback()
+        currentIndex = 0
+        lastRenderedNoteIndex = -1
+        handler.post {
+            if (isPlayerMode && this::seekBar.isInitialized) updatePlayerUI(force = true)
+            if (autoBackToList && isPlayerMode) {
+                handler.postDelayed({ showFullPanel(currentPage, resetScroll = false) }, 600)
+            }
+        }
+    }
+
+    private fun stopPlayback() {
+        isPlaying = false
+        playRunnable?.let { handler.removeCallbacks(it) }
+        playRunnable = null
+    }
+
+    // ==================== 时间计算 ====================
+
+    private fun totalDurationMs(): Long = if (songData.isEmpty()) 0L else songData.last().first.coerceAtLeast(0L)
+
+    private fun currentTimeMs(): Long {
+        if (songData.isEmpty()) return 0L
+        val idx = currentIndex.coerceIn(0, songData.size - 1)
+        return songData[idx].first.coerceAtLeast(0L)
+    }
+
+    private fun findIndexByTimeMs(targetMs: Long): Int {
+        if (songData.isEmpty()) return 0
+        var low = 0
+        var high = songData.size - 1
+        var ans = songData.size - 1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (songData[mid].first >= targetMs) { ans = mid; high = mid - 1 } else { low = mid + 1 }
+        }
+        return ans.coerceIn(0, songData.size - 1)
     }
 
     // ==================== 生命周期 ====================
@@ -392,8 +462,8 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
             val incoming = intent.getSerializableExtra("song_data") as? ArrayList<Pair<Long, Int>>
             if (incoming != null) {
                 songData = incoming
-                autoPlayEngine.stop()
-                autoPlayEngine.reset()
+                stopPlayback()
+                currentIndex = 0
                 lastRenderedNoteIndex = -1
                 currentSongName = intent.getStringExtra("song_name") ?: "App 发送谱面"
                 currentAuthor = intent.getStringExtra("song_author") ?: "未知作者"
@@ -604,7 +674,12 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         )
         addDivider()
 
-        item("点击容差", "${clickToleranceMs}ms") { clickToleranceMs = when (clickToleranceMs) { 15L -> 25L; 25L -> 40L; else -> 15L }; prefs.edit().putLong("click_tolerance", clickToleranceMs).apply(); refreshSettingsKeepScroll() }
+        item("点击容差", "${clickToleranceMs}ms") { 
+            clickToleranceMs = when (clickToleranceMs) { 15L -> 25L; 25L -> 40L; else -> 15L }
+            prefs.edit().putLong("click_tolerance", clickToleranceMs).apply()
+            refreshSettingsKeepScroll() 
+        }
+        
         item("播完回列表", if (autoBackToList) "开" else "关") { autoBackToList = !autoBackToList; prefs.edit().putBoolean("auto_back_list", autoBackToList).apply(); refreshSettingsKeepScroll() }
 
         sectionTitle("显示")
@@ -725,27 +800,27 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
             theme = FloatingWindowUiBuilder.PlayerTheme(
                 songName = currentSongName, model = currentModel, infoLine = infoLine,
                 durationText = currentDuration, speedText = FloatingWindowHelpers.formatSpeed(currentSpeed),
-                totalDurationMs = autoPlayEngine.totalDurationMs(), bgPanelColor = c(themeBgPanel, "#D90F172A"),
+                totalDurationMs = totalDurationMs(), bgPanelColor = c(themeBgPanel, "#D90F172A"),
                 textMainColor = c(themeTextMain), textSoftColor = c(themeTextSoft), accentColor = c(themeAccent),
                 playBg = playBgDrawable, pauseBg = pauseBgDrawable,
             ),
             onJumpClick = ::showJumpToNoteDialog,
             onSeekChanged = { p, fromUser ->
                 if (!fromUser || songData.isEmpty()) return@buildPlayer
-                val dur = autoPlayEngine.totalDurationMs()
-                val targetIdx = if (dur > 0L) autoPlayEngine.findIndexByTimeMs(p.toLong().coerceIn(0L, dur)) else if (songData.size > 1) (p / 100f * (songData.size - 1)).toInt() else 0
-                autoPlayEngine.seekTo(targetIdx)
+                val dur = totalDurationMs()
+                val targetIdx = if (dur > 0L) findIndexByTimeMs(p.toLong().coerceIn(0L, dur)) else if (songData.size > 1) (p / 100f * (songData.size - 1)).toInt() else 0
+                jumpToNoteIndex(targetIdx)
                 updatePlayerUI(syncSeekBar = false, force = true)
             },
-            onSeekStop = { if (autoPlayEngine.isPlaying && songData.isNotEmpty()) { autoPlayEngine.stop(); autoPlayEngine.start() } },
+            onSeekStop = { if (isPlaying && songData.isNotEmpty()) { stopPlayback(); startPlayback() } },
             onTogglePlay = ::togglePlayback, onSpeedStep = ::changeSpeed,
-            onClosePlayer = { autoPlayEngine.stop(); showFullPanel(currentPage, resetScroll = false) }
+            onClosePlayer = { stopPlayback(); showFullPanel(currentPage, resetScroll = false) }
         )
 
         playerRootView = pv.root; tvStatus = pv.tvStatus; tvNoteProgress = pv.tvNoteProgress; tvTimeProgress = pv.tvTimeProgress
         seekBar = pv.seekBar; btnPlayPause = pv.btnPlayPause; tvSpeed = pv.tvSpeed
 
-        enableDrag(pv.root, playerParams) { autoPlayEngine.isPlaying }
+        enableDrag(pv.root, playerParams) { isPlaying }
         floatView.addView(pv.root)
         windowManager.updateViewLayout(floatView, playerParams)
         lastRenderedNoteIndex = -1
@@ -755,9 +830,8 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
     private fun updatePlayerUI(syncSeekBar: Boolean = true, force: Boolean = false) {
         if (!isPlayerMode || !this::floatView.isInitialized) return
         val total = songData.size
-        val curIdx = autoPlayEngine.currentIndex
-        val displayNote = if (total == 0) 0 else (curIdx + 1).coerceIn(1, total)
-        val curMs = autoPlayEngine.currentTimeMs(); val durMs = autoPlayEngine.totalDurationMs()
+        val displayNote = if (total == 0) 0 else (currentIndex + 1).coerceIn(1, total)
+        val curMs = currentTimeMs(); val durMs = totalDurationMs()
 
         if (this::tvNoteProgress.isInitialized && (force || displayNote != lastRenderedNoteIndex)) {
             tvNoteProgress.text = "$displayNote/$total 音符 ↴"
@@ -768,11 +842,11 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         }
         if (syncSeekBar && this::seekBar.isInitialized) {
             if (durMs > 0L) { seekBar.max = durMs.toInt().coerceAtLeast(1); seekBar.progress = curMs.toInt().coerceIn(0, seekBar.max) }
-            else { seekBar.max = 100; seekBar.progress = if (total <= 1) 0 else (curIdx.toFloat() / (total - 1) * 100).toInt() }
+            else { seekBar.max = 100; seekBar.progress = if (total <= 1) 0 else (currentIndex.toFloat() / (total - 1) * 100).toInt() }
         }
 
         val sp = FloatingWindowHelpers.formatSpeed(currentSpeed)
-        if (autoPlayEngine.isPlaying) {
+        if (isPlaying) {
             tvStatus.text = "▶ 播放中  |  $sp"; btnPlayPause.text = "II"; btnPlayPause.background = pauseBgDrawable
         } else {
             tvStatus.text = "暂停  |  $sp"; btnPlayPause.text = "▶"; btnPlayPause.background = playBgDrawable
@@ -861,7 +935,6 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
             background = uiBuilder.shapeDrawable(c("#22C55E"), cornerRadiusDp = 6f)
             setOnClickListener {
                 saveKeyPositions(mode); keyMode = mode; prefs.edit().putInt("key_mode", mode).apply(); exitCalibration()
-                autoPlayEngine.updateKeyPositions(keyPositions)
                 Toast.makeText(this@FloatingWindowService, "已保存 ${mode}键", Toast.LENGTH_SHORT).show()
             }
         }
@@ -908,7 +981,6 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         keyPositions.clear()
         val prefs = getSharedPreferences(FloatingWindowConstants.PREFS_NAME, MODE_PRIVATE)
         for (i in 0 until mode) { keyPositions.add(Pair(prefs.getFloat("key_${mode}_${i}_x", -1f), prefs.getFloat("key_${mode}_${i}_y", -1f))) }
-        autoPlayEngine.updateKeyPositions(keyPositions)
     }
 
     private fun saveKeyPositions(mode: Int = keyMode) {
@@ -941,14 +1013,12 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         currentSongName = entry.songName; currentAuthor = entry.author; currentBpm = entry.bpm; currentModel = entry.model
         currentNotesCount = entry.notesCount; currentDuration = entry.duration
         if (keyPositions.size != mode) loadKeyPositions(mode)
-        autoPlayEngine.setData(songData, keyPositions, currentSpeed)
         preparePlay()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        autoPlayEngine.stop()
-        autoPlayEngine.setListener(null)
+        stopPlayback()
         handler.removeCallbacksAndMessages(null)
         if (this::floatView.isInitialized) { try { windowManager.removeView(floatView) } catch (_: Exception) {} }
         calibrationViews.forEach { try { windowManager.removeView(it) } catch (_: Exception) {} }
