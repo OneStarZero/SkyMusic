@@ -322,7 +322,7 @@ export const OVERLAY_HTML = `
     </div>
     
     <div class="smsi-actions">
-      <button class="smsi-btn smsi-icon-random" data-act="random" type="button">◈</button>
+      <button class="smsi-btn smsi-icon-random" data-act="random" type="button">🎲</button>
       <button class="smsi-btn smsi-icon" data-act="select-all" type="button" id="btn-select-all">全选</button>
       <button class="smsi-btn smsi-long" data-act="save-long" type="button">长图</button>
       <button class="smsi-btn smsi-primary" data-act="save" type="button">保存</button>

@@ -306,7 +306,7 @@ async function saveBrowserImage(isLong) {
         a.click();
         showProgress('完成！', 100);
         setTimeout(hideProgress, 800);
-        showToast('◈ 下载已触发');
+        showToast('√ 下载已触发');
       }, 'image/png');
       
     } else {
@@ -342,7 +342,7 @@ async function saveBrowserImage(isLong) {
       
       showProgress('完成！', 100);
       setTimeout(hideProgress, 800);
-      showToast('◈ 已打包下载');
+      showToast('√ 已打包下载');
     }
   } catch (err) {
     hideProgress();

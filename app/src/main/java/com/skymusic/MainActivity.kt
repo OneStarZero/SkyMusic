@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // ★ 实时刷新权限状态
         pushBridgeStateToWeb()
     }
 
@@ -185,7 +186,7 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val intent = Intent(this@MainActivity, FloatingWindowService::class.java)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-                    Toast.makeText(this@MainActivity, "✅ 悬浮球已启动", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "√ 悬浮球已启动", Toast.LENGTH_SHORT).show()
                     pushBridgeStateToWeb()
                 } catch (e: Exception) {
                     Toast.makeText(this@MainActivity, "启动失败: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -277,7 +278,7 @@ class MainActivity : AppCompatActivity() {
                 putExtra("song_bpm", payload.optString("bpm", "0"))
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-            Toast.makeText(this, "✅ 已发送至悬浮窗", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "√ 已发送至悬浮窗", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(this, "✕ 发送失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }
@@ -299,7 +300,7 @@ class MainActivity : AppCompatActivity() {
             val safeFileName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
 
             File(folder, safeFileName).writeText(fullJson, Charsets.UTF_8)
-            Toast.makeText(this, "✅ 已保存", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "√ 已保存", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             Toast.makeText(this, "✕ 保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }

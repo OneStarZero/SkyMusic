@@ -90,10 +90,10 @@ object TopToolbarBuilder {
     }
 
     fun updateStatus(hasOverlay: Boolean, hasA11y: Boolean) {
-        btnOverlay?.text = if (hasOverlay) "✅ 悬浮窗权限" else "❌ 悬浮窗权限"
+        btnOverlay?.text = if (hasOverlay) "√ 悬浮窗权限" else "Χ 悬浮窗权限"
         btnOverlay?.setTextColor(if (hasOverlay) Color.parseColor("#86EFAC") else Color.parseColor("#F87171"))
         
-        btnA11y?.text = if (hasA11y) "✅ 无障碍权限" else "❌ 无障碍权限"
+        btnA11y?.text = if (hasA11y) "√ 无障碍权限" else "Χ 无障碍权限"
         btnA11y?.setTextColor(if (hasA11y) Color.parseColor("#86EFAC") else Color.parseColor("#F87171"))
     }
 

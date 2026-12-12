@@ -115,7 +115,6 @@ class FloatingWindowService : Service() {
     private var calibrationViews = mutableListOf<TextView>()
     private var calibrationBtnContainer: LinearLayout? = null
 
-    // ★ 强制初始 15 键，设置里不再修改这个默认值
     private var keyMode = FloatingWindowConstants.DEFAULT_KEY_MODE
     private var defaultSpeed = 1.0f
     private var clickToleranceMs = 25L
@@ -190,13 +189,12 @@ class FloatingWindowService : Service() {
             }
         )
 
-        playBgDrawable = uiBuilder.shapeDrawable(Color.parseColor("#22C55E"), cornerRadiusDp = 6f)
-        pauseBgDrawable = uiBuilder.shapeDrawable(Color.parseColor("#EF4444"), cornerRadiusDp = 6f)
+        playBgDrawable = uiBuilder.shapeDrawable(Color.parseColor("#22C55E"), cornerRadiusDp = 8f)
+        pauseBgDrawable = uiBuilder.shapeDrawable(Color.parseColor("#EF4444"), cornerRadiusDp = 8f)
 
         startForegroundCompact()
 
         val prefs = getSharedPreferences(FloatingWindowConstants.PREFS_NAME, MODE_PRIVATE)
-        // ★ 不再从 prefs 读全局 keyMode，直接用 15
         keyMode = FloatingWindowConstants.DEFAULT_KEY_MODE
         defaultSpeed = FloatingWindowHelpers.roundSpeed(prefs.getFloat("default_speed", 1.0f))
         currentSpeed = defaultSpeed
@@ -329,12 +327,9 @@ class FloatingWindowService : Service() {
     }
 
     private fun playAppearAnimation(target: View) {
-        target.alpha = 0f
-        target.scaleX = 0.94f
-        target.scaleY = 0.94f
+        target.alpha = 0f; target.scaleX = 0.94f; target.scaleY = 0.94f
         target.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        target.animate()
-            .alpha(1f).scaleX(1f).scaleY(1f).setDuration(190)
+        target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(190)
             .setInterpolator(DecelerateInterpolator())
             .withEndAction { target.setLayerType(View.LAYER_TYPE_NONE, null) }
             .start()
@@ -375,10 +370,7 @@ class FloatingWindowService : Service() {
     }
 
     private fun showJumpToNoteDialog() {
-        if (songData.isEmpty()) {
-            Toast.makeText(this, "暂无音符数据", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (songData.isEmpty()) { Toast.makeText(this, "暂无音符数据", Toast.LENGTH_SHORT).show(); return }
         val maxNote = songData.size
         val dialogTheme = ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
         val input = EditText(dialogTheme).apply {
@@ -387,10 +379,7 @@ class FloatingWindowService : Service() {
             setText((currentIndex + 1).coerceIn(1, maxNote).toString())
             setSelection(text?.length ?: 0)
         }
-        val container = FrameLayout(dialogTheme).apply {
-            setPadding(dp(20f), dp(12f), dp(20f), dp(4f))
-            addView(input)
-        }
+        val container = FrameLayout(dialogTheme).apply { setPadding(dp(20f), dp(12f), dp(20f), dp(4f)); addView(input) }
         val dialog = AlertDialog.Builder(dialogTheme)
             .setTitle("跳转到指定音符").setMessage("当前第 ${(currentIndex + 1).coerceAtMost(maxNote)} / $maxNote 个音符")
             .setView(container)
@@ -402,8 +391,7 @@ class FloatingWindowService : Service() {
                 }
                 jumpToNoteIndex(num - 1)
                 Toast.makeText(this, "已跳转到第 $num 个音符", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("取消", null).create()
+            }.setNegativeButton("取消", null).create()
         showOverlayDialog(dialog, showSoftInput = true)
     }
 
@@ -612,10 +600,8 @@ class FloatingWindowService : Service() {
         }
 
         sectionTitle("键位与校准")
-        // ★ 去掉了「默认键位」入口，只保留校准
         item("15 键校准", "标准 5×3 网格") { if (checkAccessibility()) startCalibration(15) }
         item("9 键校准", "标准 3×3 网格") { if (checkAccessibility()) startCalibration(9) }
-        // 移除默认键位设置项
 
         sectionTitle("演奏")
         listContainer.addView(
@@ -675,7 +661,6 @@ class FloatingWindowService : Service() {
     private fun addSongToList(songName: String, author: String, duration: String, notes: Int, bpm: String, model: String, file: File?, onClick: () -> Unit) {
         if (!this::listContainer.isInitialized) return
         val pathKey = file?.absolutePath ?: "__memory__"
-        // ★ 获取该谱面自己的按键，如果没有则用全局 15 键
         val songMode = songKeyModeMap[pathKey] ?: FloatingWindowConstants.DEFAULT_KEY_MODE
         val pureName = if (songName.contains(" || ")) songName.substringBefore(" || ") else songName
         val modelName = when { model.isNotBlank() -> model; songName.contains(" || ") -> songName.substringAfter(" || "); else -> "未知模型" }
@@ -694,7 +679,6 @@ class FloatingWindowService : Service() {
         }
 
         btns.addView(iconBtn("ⓘ") { showSongDetailDialog(pureName, author, duration, notes, bpm, modelName, file, songMode) })
-        // 点击这里会切换该谱面的键位
         btns.addView(iconBtn(if (songMode == 15) "15" else "9", c(themeAccent)) {
             val nm = if (songMode == 15) 9 else 15
             songKeyModeMap[pathKey] = nm
@@ -849,7 +833,6 @@ class FloatingWindowService : Service() {
     private fun stopPlayback() { isPlaying = false; choreographer.removeFrameCallback(frameCallback) }
 
     private fun directLoadLocalFile(file: File) {
-        // ★ 如果当前谱面没单独设键位，默认走 15 键
         val mode = songKeyModeMap[file.absolutePath] ?: FloatingWindowConstants.DEFAULT_KEY_MODE
         val cacheKey = FloatingWindowHelpers.buildSheetCacheKey(file.absolutePath, mode)
         val cachedEntry = getCachedLoadedSheet(cacheKey, file)
@@ -902,7 +885,12 @@ class FloatingWindowService : Service() {
         floatView.visibility = View.GONE; floatView.removeAllViews()
 
         val dm = resources.displayMetrics; val screenW = dm.widthPixels; val screenH = dm.heightPixels
-        val isLand = screenW > screenH; val dotSize = dp(38f); val half = dotSize / 2; val cols = if (mode == 15) 5 else 3
+        val isLand = screenW > screenH; 
+        
+        // ★ 缩小校准圆点尺寸
+        val dotSize = dp(32f)
+        val half = dotSize / 2
+        val cols = if (mode == 15) 5 else 3
 
         calibrationViews.forEach { try { windowManager.removeView(it) } catch (_: Exception) {} }
         calibrationViews.clear()
@@ -915,7 +903,7 @@ class FloatingWindowService : Service() {
 
         for (i in 0 until mode) {
             val dot = TextView(this).apply {
-                text = "${i + 1}"; setTextColor(accent); textSize = 15f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+                text = "${i + 1}"; setTextColor(accent); textSize = 13f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
                 background = uiBuilder.shapeDrawable(fillColor = Color.parseColor("#CC0F172A"), strokeWidthDp = 1.5f, strokeColor = accent, isOval = true)
             }
             val lp = WindowManager.LayoutParams(dotSize, dotSize, overlayType, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
@@ -947,8 +935,9 @@ class FloatingWindowService : Service() {
             windowManager.addView(dot, lp); calibrationViews.add(dot)
         }
 
+        // ★ 缩小按钮尺寸，调整整体容器为右下角
         val btnSave = Button(this).apply {
-            text = "✔ 保存${mode}键"; setTextColor(Color.WHITE); textSize = 12f; setPadding(dp(18f), dp(8f), dp(18f), dp(8f))
+            text = "✔ 保存"; setTextColor(Color.WHITE); textSize = 11f; setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
             background = uiBuilder.shapeDrawable(c("#22C55E"), cornerRadiusDp = 6f)
             setOnClickListener {
                 saveKeyPositions(mode); keyMode = mode; prefs.edit().putInt("key_mode", mode).apply(); exitCalibration()
@@ -956,18 +945,31 @@ class FloatingWindowService : Service() {
             }
         }
         val btnCancel = Button(this).apply {
-            text = "✖ 取消"; setTextColor(Color.WHITE); textSize = 12f; setPadding(dp(18f), dp(8f), dp(18f), dp(8f))
+            text = "✖ 取消"; setTextColor(Color.WHITE); textSize = 11f; setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
             background = uiBuilder.shapeDrawable(c("#EF4444"), cornerRadiusDp = 6f)
             setOnClickListener { loadKeyPositions(); exitCalibration() }
         }
+        val toggleAuto = Button(this).apply {
+            text = if (autoLayoutEnabled) "自动对齐:开" else "自动对齐:关"
+            setTextColor(Color.WHITE); textSize = 11f; setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
+            background = uiBuilder.shapeDrawable(if (autoLayoutEnabled) c("#38BDF8") else c("#64748B"), cornerRadiusDp = 6f)
+            setOnClickListener {
+                autoLayoutEnabled = !autoLayoutEnabled
+                prefs.edit().putBoolean("auto_key_layout", autoLayoutEnabled).apply()
+                text = if (autoLayoutEnabled) "自动对齐:开" else "自动对齐:关"
+                background = uiBuilder.shapeDrawable(if (autoLayoutEnabled) c("#38BDF8") else c("#64748B"), cornerRadiusDp = 6f)
+            }
+        }
         calibrationBtnContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10f), 0, dp(10f), 0)
-            addView(btnSave); addView(Space(this@FloatingWindowService).apply { layoutParams = LinearLayout.LayoutParams(dp(12f), 1) }); addView(btnCancel)
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8f), 0, dp(8f), 0)
+            addView(btnSave); addView(Space(this@FloatingWindowService).apply { layoutParams = LinearLayout.LayoutParams(dp(8f), 1) })
+            addView(btnCancel); addView(Space(this@FloatingWindowService).apply { layoutParams = LinearLayout.LayoutParams(dp(8f), 1) })
+            addView(toggleAuto)
         }
         val bp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.BOTTOM or Gravity.START; x = dp(20f); y = dp(30f) }
+        ).apply { gravity = Gravity.BOTTOM or Gravity.END; x = dp(20f); y = dp(30f) } // ★ 右下角
         windowManager.addView(calibrationBtnContainer, bp)
     }
 

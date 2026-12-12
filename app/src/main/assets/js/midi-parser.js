@@ -293,7 +293,7 @@ export function initMidi() {
                 toggleEl.textContent = '▶';
                 toggleEl.classList.add('is-paused');
             } else {
-                toggleEl.textContent = 'II';
+                toggleEl.textContent = '■';
                 toggleEl.classList.remove('is-paused');
             }
         }
@@ -468,7 +468,7 @@ export function initMidi() {
         stopAllPreview();
 
         dropZone.classList.add('has-file');
-        dropText.innerHTML = `◈ 已选择：<br><span class="filename">${fileName}</span>`;
+        dropText.innerHTML = `√ 已选择：<br><span class="filename">${fileName}</span>`;
 
         let rawName = fileName.replace(/\.[^.]+$/, '');
         let songTitle = rawName, originalAuthor = '';
@@ -547,7 +547,7 @@ export function initMidi() {
             if (srcPanel && isPreviewSupported()) srcPanel.hidden = false;
             updateSrcHint();
         } catch (err) {
-            statusDiv.textContent = '✕ 解析失败';
+            statusDiv.textContent = 'Χ 解析失败';
             showToast('解析失败: ' + err.message, 'error');
             dropZone.classList.remove('has-file');
             dropText.textContent = "点击选择或拖拽 MIDI 文件";
@@ -634,7 +634,7 @@ export function initMidi() {
                     finalNotes.forEach(g => g.keys.forEach(k => allNotes.push({ time: g.time, key: k })));
                 }
 
-                logDiv.textContent += `◈ 最终输出音符: ${allNotes.length} 个\n`;
+                logDiv.textContent += `√ 最终输出音符: ${allNotes.length} 个\n`;
 
                 let originalBpm = currentMidiData.header.tempos.length > 0 ? currentMidiData.header.tempos[0].bpm : 120;
                 let studioSpeed = Math.round(originalBpm * (700 / 120));
@@ -759,7 +759,7 @@ export function initMidi() {
                 }
 
             } catch (err) {
-                statusDiv.textContent = '✕ 转换出错';
+                statusDiv.textContent = 'Χ 转换出错';
                 logDiv.textContent += '错误: ' + err.message;
                 showToast(err.message, 'error');
                 if (sheetPanel) sheetPanel.hidden = true;
