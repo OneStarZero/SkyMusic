@@ -26,7 +26,7 @@ internal class AutoPlayEngine {
     private var playbackStartTime = 0L
     private var lastUiUpdateMs = 0L
 
-    // 外部注入的点击容差
+    // 用户设置的容差，由 FloatingWindowService 注入
     var clickToleranceMs = 25L
 
     private val frameCallback = object : Choreographer.FrameCallback {
@@ -34,16 +34,17 @@ internal class AutoPlayEngine {
             if (!_isPlaying) return
             val nowMs = System.currentTimeMillis()
 
-            // 50ms 节流 UI 更新
+            // 50ms 刷新一次 UI，避免过度绘制
             if (nowMs - lastUiUpdateMs > 50) {
                 listener?.onNoteIndexChanged(_currentIndex)
                 lastUiUpdateMs = nowMs
             }
 
+            // 计算当前应该执行的时间点
             val currentTimeMs = (nowMs - playbackStartTime) * speed
             val pointsToClick = mutableListOf<Pair<Float, Float>>()
 
-            // 严格按照容差收集当前帧需要触发的音符
+            // ★ 核心1：根据点击容差，批量提取当前帧要按下的所有音符
             while (_currentIndex < notes.size) {
                 val note = notes[_currentIndex]
                 if (note.first <= currentTimeMs + clickToleranceMs) {
@@ -57,7 +58,7 @@ internal class AutoPlayEngine {
                 }
             }
 
-            // 将这批音符打包一次性交给无障碍服务
+            // ★ 核心2：将同一批次的所有音符一次性打包交给无障碍服务
             if (pointsToClick.isNotEmpty()) {
                 SkyAccessibilityService.instance?.injectPoints(pointsToClick)
             }
@@ -99,6 +100,7 @@ internal class AutoPlayEngine {
         if (notes.isEmpty() || _currentIndex >= notes.size) return
         _isPlaying = true
         lastUiUpdateMs = 0L
+        // 从当前索引音符的时间点反推开始时间，确保无缝衔接
         val startNoteTime = if (_currentIndex < notes.size) notes[_currentIndex].first else 0L
         playbackStartTime = System.currentTimeMillis() - (startNoteTime / speed).toLong()
         choreographer.postFrameCallback(frameCallback)

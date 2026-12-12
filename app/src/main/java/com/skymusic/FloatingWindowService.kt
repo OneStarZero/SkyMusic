@@ -162,7 +162,7 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         currentSpeed = defaultSpeed
         clickToleranceMs = prefs.getLong("click_tolerance", 25L)
         
-        // ★ 注入容差给引擎
+        // ★ 核心注入：将容差传给引擎
         autoPlayEngine.clickToleranceMs = clickToleranceMs
 
         ballSizeDp = prefs.getFloat("ball_size_dp", 44f).coerceIn(38f, 84f)
@@ -612,7 +612,7 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
             clickToleranceMs = when (clickToleranceMs) { 15L -> 25L; 25L -> 40L; else -> 15L }
             prefs.edit().putLong("click_tolerance", clickToleranceMs).apply()
             
-            // ★ 实时同步给引擎
+            // ★ 核心同步：设置修改后实时同步给引擎
             autoPlayEngine.clickToleranceMs = clickToleranceMs
             
             refreshSettingsKeepScroll() 
