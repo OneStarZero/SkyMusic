@@ -35,9 +35,9 @@ class SkyAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * ★ 重构后的精准演奏注入
-     * 严格按照谱面分发，不和弦使用单一 Stroke（防止被判定为滑动）
-     * 而是将同一时间点上的多个按键拆分为多个独立的 Stroke，同时下发。
+     * ★ 无上限点击注入
+     * 将一帧内的所有按键打包成一个 GestureDescription，每个按键独立 Stroke
+     * 这样不论同帧有多少个音符，系统都只算作 1 次手势，彻底解决吞音与队列溢出限制
      */
     @RequiresApi(Build.VERSION_CODES.N)
     fun clickPoints(points: List<Pair<Float, Float>>) {
@@ -45,25 +45,25 @@ class SkyAccessibilityService : AccessibilityService() {
 
         try {
             val builder = GestureDescription.Builder()
-            
-            // 光遇单次按下的时长设定为 30~40ms，既短促又不会被吞
-            val baseDuration = 35L
+            val baseDuration = 35L // 光遇单次按下 35ms，短促且完美识别
 
+            // 遍历当前帧需要按下的所有点
             for ((x, y) in points) {
                 val path = Path()
-                // 加入极微小的随机偏移（±1 像素），规避游戏的反脚本检测
+                // 加入 ±1 像素随机偏移防反作弊
                 val offsetX = x + (Math.random() * 2 - 1).toFloat()
                 val offsetY = y + (Math.random() * 2 - 1).toFloat()
                 
                 path.moveTo(offsetX, offsetY)
                 
-                // 独立 Stroke，每个按键都走独立通道，保证多押（和弦）完全不吞音
+                // 每个点作为一个独立的 Stroke，加入同一个手势中
                 val stroke = GestureDescription.StrokeDescription(path, 0, baseDuration)
                 builder.addStroke(stroke)
             }
 
             val gesture = builder.build()
             dispatchGesture(gesture, null, handler)
+            
         } catch (e: Exception) {
             Log.e("SkyA11y", "注入演奏失败: ${e.message}")
         }

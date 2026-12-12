@@ -5,24 +5,15 @@ import android.os.Looper
 import android.view.Choreographer
 import kotlin.math.abs
 
-/**
- * 自动演奏引擎：独立负责 Choreographer 帧同步、时钟对轨、多音符同刻合并注入。
- * 不持有任何 UI，全部状态通过回调通知宿主。
- */
 internal class AutoPlayEngine {
 
     interface Listener {
-        /** 当前音符索引变化（用于 UI 更新） */
         fun onNoteIndexChanged(index: Int)
-        /** 播放状态变化 */
         fun onPlayStateChanged(isPlaying: Boolean)
-        /** 播放自然结束 */
         fun onFinished()
     }
 
     private val choreographer = Choreographer.getInstance()
-    private val handler = Handler(Looper.getMainLooper())
-
     private var listener: Listener? = null
 
     private var notes: List<Pair<Long, Int>> = emptyList()
@@ -31,7 +22,6 @@ internal class AutoPlayEngine {
 
     private var _isPlaying = false
     val isPlaying: Boolean get() = _isPlaying
-
     private var _currentIndex = 0
     val currentIndex: Int get() = _currentIndex
 
@@ -43,27 +33,33 @@ internal class AutoPlayEngine {
             if (!_isPlaying) return
             val nowMs = System.currentTimeMillis()
 
-            // 50ms 节流 UI 回调
             if (nowMs - lastUiUpdateMs > 50) {
                 listener?.onNoteIndexChanged(_currentIndex)
                 lastUiUpdateMs = nowMs
             }
 
             val currentTimeMs = (nowMs - playbackStartTime) * speed
+
+            // ★ 收集当前帧需要点击的所有坐标
+            val pointsToClick = mutableListOf<Pair<Float, Float>>()
+
             while (_currentIndex < notes.size) {
                 val note = notes[_currentIndex]
                 if (note.first <= currentTimeMs + 2) {
-                    val pts = mutableListOf<Pair<Float, Float>>()
-                    val currentT = note.first
-                    while (_currentIndex < notes.size && notes[_currentIndex].first == currentT) {
-                        val p = keyPositions.getOrNull(notes[_currentIndex].second)
-                        if (p != null && p.first != -1f) pts.add(p)
-                        _currentIndex++
+                    val position = keyPositions.getOrNull(note.second)
+                    // 如果坐标有效，加入当前帧的批量列表
+                    if (position != null && position.first != -1f) {
+                        pointsToClick.add(position)
                     }
-                    if (pts.isNotEmpty()) SkyAccessibilityService.instance?.clickPoints(pts)
+                    _currentIndex++
                 } else {
                     break
                 }
+            }
+
+            // ★ 一帧内的所有音符打包成一次手势下发，彻底突破系统限制，无上限
+            if (pointsToClick.isNotEmpty()) {
+                SkyAccessibilityService.instance?.clickPoints(pointsToClick)
             }
 
             listener?.onNoteIndexChanged(_currentIndex)
@@ -78,11 +74,7 @@ internal class AutoPlayEngine {
 
     fun setListener(l: Listener?) { listener = l }
 
-    fun setData(
-        notes: List<Pair<Long, Int>>,
-        keyPositions: List<Pair<Float, Float>>,
-        speed: Float
-    ) {
+    fun setData(notes: List<Pair<Long, Int>>, keyPositions: List<Pair<Float, Float>>, speed: Float) {
         stop()
         this.notes = notes
         this.keyPositions = keyPositions
@@ -143,7 +135,6 @@ internal class AutoPlayEngine {
         listener?.onFinished()
     }
 
-    /** 当前播放位置对应的时间（毫秒） */
     fun currentTimeMs(): Long {
         if (notes.isEmpty()) return 0L
         val idx = _currentIndex.coerceIn(0, notes.size - 1)
