@@ -101,7 +101,7 @@ internal class FloatingWindowUiBuilder(
             setPadding(dp(8f), dp(2f), dp(8f), dp(2f)); setOnClickListener { onRefresh() }
         }
         val btnClose = TextView(context).apply {
-            text = "✕"; textSize = 15f; setTextColor(theme.textMainColor)
+            text = "×"; textSize = 15f; setTextColor(theme.textMainColor)
             setPadding(dp(8f), dp(2f), dp(4f), dp(2f)); setOnClickListener { onClose() }
         }
         topBar.addView(titleText); topBar.addView(btnRefresh); topBar.addView(btnClose)
@@ -136,7 +136,7 @@ internal class FloatingWindowUiBuilder(
                 addView(TextView(context).apply { text = label; textSize = 10.5f; if (active) setTypeface(null, Typeface.BOLD); setTextColor(fg); gravity = Gravity.CENTER })
             }
         }
-        bottom.addView(navItem("♪", "本地", 0))
+        bottom.addView(navItem("♩", "本地", 0))
         bottom.addView(navItem("✈", "发送", 1))
         bottom.addView(navItem("⚙", "设置", 2))
         root.addView(bottom)

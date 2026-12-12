@@ -1,79 +1,154 @@
-/* 按钮点击狠狠压缩，松手猛烈回弹 */
-.primary-btn:active, .action-btn:active, .preview-btn:active, .top-perm-capsule:active {
-    transform: scale(0.88) !important;
-    transition: transform 0.1s ease;
-    filter: brightness(1.2);
+/* =======================================================
+   SkyMusic · 顶级丝滑质感交互动画 (Smooth Premium Motion)
+   ======================================================= */
+
+::-webkit-scrollbar { display: none; }
+* { -webkit-tap-highlight-color: transparent; }
+
+/* ==================== 0. 主页面错峰浮现 ==================== */
+#main-app-header {
+    animation: smoothSlideDown 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+    will-change: transform, opacity, filter;
+}
+@keyframes smoothSlideDown {
+    0% { opacity: 0; transform: translateY(-15px) translateZ(0); filter: blur(6px); }
+    100% { opacity: 1; transform: translateY(0) translateZ(0); filter: blur(0); }
 }
 
-/* 模型卡片 & 音轨卡片点击产生物理抖动 */
-.model-card:active, .track-item:active {
-    transform: scale(0.95) !important;
-    transition: transform 0.1s ease;
+.upload-card, .preview-card, #log {
+    opacity: 0;
+    animation: smoothSlideUp 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+    will-change: transform, opacity, filter;
+}
+.upload-card { animation-delay: 0.1s; }
+#configPanel { animation-delay: 0.2s; }
+.preview-card { animation-delay: 0.3s; }
+#log { animation-delay: 0.4s; }
+
+@keyframes smoothSlideUp {
+    0% { opacity: 0; transform: translateY(20px) scale(0.99) translateZ(0); filter: blur(6px); }
+    100% { opacity: 1; transform: translateY(0) scale(1) translateZ(0); filter: blur(0); }
 }
 
-/* 输入框聚焦：边框发光脉冲 + 轻微上浮 */
+/* 替换掉 animations.css 最末尾关于 result-card 的代码 */
+
+/* ★ 结果卡片：彻底移除动画，保持默认隐藏状态 */
+.result-card {
+    display: none;
+    opacity: 1;
+    transform: none;
+    filter: none;
+    animation: none !important;
+}
+
+/* 当 JS 添加 .fade-in 时，直接显示，无动画 */
+.result-card.fade-in {
+    display: block;
+}
+
+/* 移除时的状态 */
+.result-card.fade-out {
+    display: none;
+}
+
+
+/* ==================== 1. 顶级顺滑按压反馈 ==================== */
+.primary-btn, .action-btn, .preview-btn, .top-perm-capsule {
+    transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform, box-shadow;
+    transform: translateZ(0);
+}
+.primary-btn:active:not(:disabled), .action-btn:active:not(:disabled), 
+.preview-btn:active:not(:disabled), .top-perm-capsule:active {
+    transform: scale(0.96) translateZ(0);
+    filter: brightness(1.05);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15) inset;
+}
+
+.circle-btn {
+    transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform, box-shadow;
+}
+.circle-btn:active {
+    transform: scale(0.9) translateZ(0);
+    filter: brightness(0.9);
+}
+
+
+/* ==================== 2. 卡片质感交互 ==================== */
+.model-card, .track-item, .setting-item, .info-row {
+    transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform, background, border-color;
+    transform: translateZ(0);
+}
+.model-card:active, .track-item:active, .info-row:active {
+    transform: scale(0.98) translateZ(0);
+    background: rgba(125, 211, 252, 0.06) !important;
+    border-color: rgba(125, 211, 252, 0.2) !important;
+}
+
+
+/* ==================== 3. 输入框丝滑发光 ==================== */
+.input-group input {
+    transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: box-shadow, border-color;
+    transform: translateZ(0);
+}
 .input-group input:focus {
-    animation: inputPulse 1.5s infinite alternate;
-    transform: translateY(-2px);
-}
-@keyframes inputPulse {
-    0% { box-shadow: 0 0 5px rgba(125, 211, 252, 0.2); border-color: rgba(125, 211, 252, 0.4); }
-    100% { box-shadow: 0 0 20px rgba(125, 211, 252, 0.6); border-color: rgba(125, 211, 252, 0.8); }
+    border-color: rgba(125, 211, 252, 0.6);
+    box-shadow: 0 4px 20px rgba(125, 211, 252, 0.1);
 }
 
-/* 长音开关拨动：滑块产生 Q 弹拖尾 */
-.filter-toggle:active .filter-toggle-handle {
-    width: 26px;
-    transition: width 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+/* ==================== 4. 微动效 ==================== */
+.filter-toggle-handle {
+    transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s ease;
+}
+.filter-toggle.active .filter-toggle-handle {
+    transform: translateX(20px);
 }
 
-/* 模型选中状态：打勾指示器疯狂弹跳 */
-.model-card.active .model-indicator, .track-item.active .check-circle {
-    animation: checkBounce 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+.model-card.active .model-indicator, 
+.track-item.active .check-circle {
+    animation: smoothBounceIn 0.4s cubic-bezier(0.25, 1, 0.5, 1) forwards;
 }
-@keyframes checkBounce {
-    0% { transform: scale(0.5); }
-    100% { transform: scale(1.1); }
+@keyframes smoothBounceIn {
+    0% { transform: scale(0.7); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
 }
 
-/* 下载/发送图片按钮：加载时的动态微光摇晃 */
 .btn-image {
     background-size: 200% auto;
-    animation: btnImageFlow 3s linear infinite;
+    animation: smoothBtnFlow 5s linear infinite;
 }
-@keyframes btnImageFlow {
-    0% { background-position: 0% 50%; }
-    100% { background-position: 200% 50%; }
-}
-
-/* 播放/暂停按钮：心跳律动 */
-.preview-btn-toggle:not([hidden]) {
-    animation: heartBeat 1.5s ease-in-out infinite;
-}
-@keyframes heartBeat {
-    0% { transform: scale(1); }
-    14% { transform: scale(1.05); }
-    28% { transform: scale(1); }
-    42% { transform: scale(1.05); }
-    70% { transform: scale(1); }
+@keyframes smoothBtnFlow { 
+    0% { background-position: 0% 50%; } 
+    100% { background-position: 200% 50%; } 
 }
 
-/* 设置页面：从右侧丝滑切入 */
+
+/* ==================== 5. 设置页极简侧滑 ==================== */
 #settings-page {
-    transform: translateX(100%) scale(0.95) !important;
+    transform: translateX(30px) translateZ(0) !important;
     opacity: 0 !important;
-    transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease !important;
+    transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.3s ease !important;
     will-change: transform, opacity;
 }
-#settings-page.show {
-    transform: translateX(0) scale(1) !important;
-    opacity: 1 !important;
+#settings-page.show { 
+    transform: translateX(0) translateZ(0) !important; 
+    opacity: 1 !important; 
 }
+
 .setting-item {
-    transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease;
-    will-change: transform;
+    opacity: 0;
+    transform: translateY(10px) translateZ(0);
+    transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
 }
-.setting-item:active {
-    transform: scale(0.96) !important;
-    background: rgba(255, 255, 255, 0.08) !important;
-}
+#settings-page.show .setting-item { opacity: 1; transform: translateY(0) translateZ(0); }
+
+#settings-page.show .setting-item:nth-child(1) { transition-delay: 0.05s; }
+#settings-page.show .setting-item:nth-child(2) { transition-delay: 0.10s; }
+#settings-page.show .setting-item:nth-child(3) { transition-delay: 0.15s; }
+#settings-page.show .setting-item:nth-child(4) { transition-delay: 0.20s; }
+#settings-page.show .setting-item:nth-child(5) { transition-delay: 0.25s; }
+#settings-page.show .setting-item:nth-child(6) { transition-delay: 0.30s; }

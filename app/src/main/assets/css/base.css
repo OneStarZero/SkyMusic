@@ -18,7 +18,17 @@
     --font-mono: "SF Mono", Menlo, Consolas, monospace;
 }
 
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+* { 
+    box-sizing: border-box; 
+    -webkit-tap-highlight-color: transparent; 
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    overflow-x: hidden;
+}
 
 body {
     font-family: var(--font-system);
@@ -29,7 +39,6 @@ body {
     background: linear-gradient(180deg, #0B1120 0%, #1E1B4B 100%);
     color: var(--text-main);
     min-height: 100vh;
-    overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
 }
 
@@ -42,8 +51,6 @@ body {
 }
 #bgCanvas.loaded { opacity: 1; }
 
-.fade-in-up { opacity: 1; }
-
 .app-header { text-align: center; margin-bottom: 24px; }
 h1 {
     font-size: 1.7rem;
@@ -52,20 +59,6 @@ h1 {
     color: #fff;
     letter-spacing: 1px;
 }
-h1 span {
-    background: linear-gradient(90deg, var(--cloud-blue), var(--star-gold));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
-.subtitle {
-    font-size: 0.85rem;
-    color: var(--text-soft);
-    margin: 0;
-    letter-spacing: 1px;
-    font-weight: 500;
-}
-
-/* 顶部全局动画增强 */
 h1 span {
     background: linear-gradient(90deg, var(--cloud-blue), var(--star-gold), var(--cloud-blue)) !important;
     background-size: 200% auto !important;
@@ -77,6 +70,13 @@ h1 span {
 @keyframes titleFlow {
     0% { background-position: 0% 50%; }
     100% { background-position: 200% 50%; }
+}
+.subtitle {
+    font-size: 0.85rem;
+    color: var(--text-soft);
+    margin: 0;
+    letter-spacing: 1px;
+    font-weight: 500;
 }
 
 /* 卡片基础样式 */
@@ -94,8 +94,4 @@ h1 span {
 .section-gap { margin-top: 24px; }
 
 /* ★ 环境隐藏控制 */
-.browser-only { display: none; } /* 浏览器环境显示：默认隐藏 */
-.native-only { display: block; } /* 原生环境专属：默认显示 */
-
-/* 预览层打开时，强行隐藏顶部工具栏 */
-.hide-toolbar { display: none !important; }
+.native-only { display: block; } 

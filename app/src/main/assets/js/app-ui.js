@@ -17,18 +17,6 @@ function updateVersionUI() {
     });
 }
 
-// ★ 核心：刷新顶部工具栏按钮的状态
-function refreshTopButtonsState() {
-    if (window.AndroidBridge && typeof window.AndroidBridge.checkOverlayPermission === 'function') {
-        const hasOverlay = window.AndroidBridge.checkOverlayPermission();
-        const hasA11y = window.AndroidBridge.checkAccessibilityPermission();
-        
-        // 这里的 ID 是你之前在 index.html 里定义的按钮 ID，如果你用的是原生生成的工具栏，
-        // 则需更新 TopToolbarBuilder.kt 里的状态刷新逻辑。
-        // 如果这是一个纯粹的网页环境（比如浏览器），这个函数不会报错。
-    }
-}
-
 document.addEventListener('DOMContentLoaded', () => {
     if (typeof window.AndroidBridge !== 'undefined' && typeof window.AndroidBridge.getAppVersion === 'function') {
         try { window.APP_VERSION = window.AndroidBridge.getAppVersion(); } catch (e) { window.APP_VERSION = "0.2.2"; }
@@ -62,7 +50,6 @@ document.addEventListener('DOMContentLoaded', () => {
             void settingsPage.offsetWidth;
             settingsPage.style.opacity = '1';
             settingsPage.style.transform = 'translateX(0) scale(1)';
-            refreshTopButtonsState();
         });
     }
     if (btnCloseSettings && settingsPage) {
@@ -72,13 +59,6 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => { settingsPage.style.display = 'none'; }, 300);
         });
     }
-
-    // 切回前台时，刷新权限状态
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-            refreshTopButtonsState();
-        }
-    });
 
     document.getElementById('set-overlay')?.addEventListener('click', () => {
         if (isBrowser) alert("【提示】该功能仅在 App 内可用。");

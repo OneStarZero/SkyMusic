@@ -192,7 +192,6 @@ export function initRandomBackground() {
     init();
     animationId = requestAnimationFrame(draw);
 
-    // 🌟 核心新增：供外部（Native）调用的刷新接口
     window.refreshRandomBackground = function() {
         if (animationId) cancelAnimationFrame(animationId);
         theme = generateRandomTheme();
@@ -201,15 +200,4 @@ export function initRandomBackground() {
         lastTime = performance.now();
         animationId = requestAnimationFrame(draw);
     };
-    window.onNativeStateSync = function (rawState) {
-    try {
-        const state = typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
-        if (!state) return;
-        document.documentElement.dataset.hasOverlay = String(!!state.hasOverlay);
-        document.documentElement.dataset.hasAccessibility = String(!!state.hasAccessibility);
-        if (state.accent) {
-            document.documentElement.style.setProperty('--cloud-blue', state.accent);
-        }
-    } catch (_) {}
-};
 }

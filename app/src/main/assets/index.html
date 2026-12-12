@@ -7,15 +7,16 @@
     <title>SkyMusic</title>
     
     <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/buttons.css">
     <link rel="stylesheet" href="./css/components.css">
     <link rel="stylesheet" href="./css/preview.css">
-    <link rel="stylesheet" href="./css/buttons.css">
+    <link rel="stylesheet" href="./css/settings.css">
     <link rel="stylesheet" href="./css/animations.css">
     <link rel="stylesheet" href="./css/loading.css">
-    <link rel="stylesheet" href="./css/settings.css">
 </head>
 <body>
 
+<!-- 加载层 -->
 <div id="loading-screen">
     <div class="loading-bg"><div class="grid-overlay"></div></div>
     <div class="loader-container">
@@ -36,22 +37,14 @@
 <div class="content-wrapper">
     <div id="toast-container"></div>
 
-    <!-- ★ 顶部工具栏 -->
-    <div id="html-toolbar" style="position:fixed; top:16px; left:16px; z-index:9999; display:flex; gap:8px; align-items:center; flex-wrap:wrap; max-width:calc(100% - 90px);">
-        <button id="btn-toolbar-overlay" class="top-perm-capsule native-only" style="height:34px; padding:0 12px; border-radius:17px; font-size:12px; font-weight:600; border:1px solid #475569; background:rgba(255,255,255,0.05); color:#CBD5E1;">❌ 悬浮窗权限</button>
-        <button id="btn-toolbar-a11y" class="top-perm-capsule native-only" style="height:34px; padding:0 12px; border-radius:17px; font-size:12px; font-weight:600; border:1px solid #475569; background:rgba(255,255,255,0.05); color:#CBD5E1;">❌ 无障碍权限</button>
-        <button id="btn-toolbar-refresh" class="top-perm-capsule" style="height:34px; padding:0 12px; border-radius:17px; font-size:12px; font-weight:600; border:1px solid rgba(253,224,71,0.3); background:rgba(253,224,71,0.1); color:#FDE047;">刷新背景</button>
-        <button id="btn-toolbar-float" class="top-perm-capsule native-only" style="height:34px; padding:0 12px; border-radius:17px; font-size:12px; font-weight:600; border:1px solid rgba(125,211,252,0.3); background:rgba(125,211,252,0.1); color:#7DD3FC;">开启悬浮窗</button>
+    <!-- ★ 右上方固定按钮组：刷新 + 设置 (修复尺寸挤压与重叠) -->
+    <div id="top-right-actions" style="position: fixed; top: 16px; right: 16px; z-index: 9999; display: flex; gap: 10px; align-items: center;">
+        <button id="btn-toolbar-refresh" class="circle-btn" style="flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 20px; border: 1px solid rgba(253,224,71,0.3); background: rgba(253,224,71,0.1); color: #FDE047;" title="刷新背景">↻</button>
+        <button id="btn-settings" class="circle-btn" style="flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 20px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: #CBD5E1;">⚙</button>
     </div>
 
-    <!-- 右上角设置按钮 -->
-    <div id="settings-btn-container" style="position:fixed; top:16px; right:16px; z-index:9999;">
-        <button id="btn-settings" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:50%; width:44px; height:44px; display:flex; justify-content:center; align-items:center; cursor:pointer; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:#CBD5E1; font-size:22px; outline:none; transition:background 0.2s;">
-            ⚙
-        </button>
-    </div>
-
-    <header class="app-header" style="margin-top: 64px;">
+    <!-- 主页面大标题 -->
+    <header class="app-header" id="main-app-header" style="margin-top: 40px;">
         <h1>光遇 MIDI <span>✦OneStar</span></h1>
         <p class="subtitle">愿星光指引你，SkyMusic <span id="app-version-subtitle">v...</span></p>
     </header>
@@ -66,6 +59,7 @@
             </div>
         </div>
 
+        <!-- 歌曲配置面板 -->
         <div class="glass-card" id="configPanel" hidden>
             <div class="section-title"><span class="icon">✦</span> 歌曲信息</div>
             <div class="info-list">
@@ -97,6 +91,7 @@
             <div id="status">准备就绪</div>
         </div>
 
+        <!-- 原曲试听 -->
         <div class="glass-card preview-card" id="previewSrcPanel" hidden>
             <div class="section-title"><span class="icon">♫</span> 试听原曲</div>
             <div class="preview-head"><span class="preview-time" id="previewSrcTime">0:00 / 0:00</span><span class="preview-source" id="previewSrcState">未播放</span></div>
@@ -111,6 +106,7 @@
 
         <div id="log" class="custom-scrollbar"></div>
 
+        <!-- 结果卡片 -->
         <div class="glass-card result-card" id="resultCard">
             <div class="success-header"><div class="success-icon">✦</div><div class="success-title">生成完成</div></div>
             <div class="res-metrics">
@@ -152,7 +148,7 @@
 <!-- 独立设置页面 -->
 <div id="settings-page">
     <div class="settings-header">
-        <div class="settings-close" id="btn-close-settings">⨯</div>
+        <div class="settings-close" id="btn-close-settings">×</div>
         <div class="settings-title">系统设置</div>
     </div>
     <div class="settings-content">
@@ -171,7 +167,6 @@
             </div>
             <span class="setting-action">前往开启</span>
         </div>
-        
         <div class="settings-section-title" style="margin-top: 16px;">应用信息</div>
         <div class="setting-item" id="set-version-card" style="cursor:pointer;">
             <div class="setting-item-left">
@@ -197,16 +192,16 @@
 </div>
 
 <!-- 长图限制弹窗 -->
-<div id="smsi-modal-limit" style="display: none; position: fixed; inset: 0; z-index: 9999999; background: rgba(0,0,0,0.7); justify-content: center; align-items: center; opacity: 0; transition: opacity 0.3s ease;">
-  <div style="background: rgba(15,23,42,0.95); border: 1px solid #7DD3FC; border-radius: 16px; padding: 24px; width: 80%; max-width: 320px; text-align: center; box-shadow: 0 10px 30px rgba(125,211,252,0.2);">
-    <div style="color: #FFF; font-size: 16px; font-weight: 800; margin-bottom: 8px;">无法生成长图</div>
-    <div style="color: #94A3B8; font-size: 13px; line-height: 1.5; margin-bottom: 20px;">
-      当前共 <span id="smsi-limit-count" style="color: #FCA5A5; font-weight: 700;">0</span> 页，页数过甚。<br>
+<div id="smsi-modal-limit" class="smsi-modal-overlay">
+  <div class="smsi-modal-box">
+    <div class="smsi-modal-title">无法生成长图</div>
+    <div class="smsi-modal-desc">
+      当前共 <span id="smsi-limit-count">0</span> 页，页数过甚。<br>
       请调大行数/列数，或选择保存分页。
     </div>
-    <div style="display: flex; gap: 12px; justify-content: center;">
-      <button id="smsi-btn-cancel-limit" style="flex: 1; padding: 12px; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; background: rgba(255,255,255,0.1); color: #FFF; border: 1px solid rgba(255,255,255,0.2);">取消</button>
-      <button id="smsi-btn-save-split" style="flex: 1; padding: 12px; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; background: rgba(56,189,248,0.2); color: #7DD3FC; border: 1px solid #7DD3FC;">保存分页</button>
+    <div class="smsi-modal-actions">
+      <button id="smsi-btn-cancel-limit" class="smsi-modal-btn-cancel">取消</button>
+      <button id="smsi-btn-save-split" class="smsi-modal-btn-ok">保存分页</button>
     </div>
   </div>
 </div>
@@ -219,109 +214,10 @@
 }
 </script>
 
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-    const isApp = typeof window.AndroidBridge !== 'undefined';
-    
-    function hideToolbar() {
-        const toolbar = document.getElementById('html-toolbar');
-        const settingsBtn = document.getElementById('settings-btn-container');
-        if (toolbar) toolbar.style.display = 'none';
-        if (settingsBtn) settingsBtn.style.display = 'none';
-    }
-    function showToolbar() {
-        const toolbar = document.getElementById('html-toolbar');
-        const settingsBtn = document.getElementById('settings-btn-container');
-        if (toolbar) toolbar.style.display = 'flex';
-        if (settingsBtn) settingsBtn.style.display = 'block';
-    }
+<!-- 页面基础逻辑分离 -->
+<script src="./js/index-logic.js"></script>
 
-    if (!isApp) {
-        document.querySelectorAll('.native-only').forEach(el => el.style.display = 'none');
-    } else {
-        document.getElementById('btn-toolbar-overlay')?.addEventListener('click', () => window.AndroidBridge.openOverlaySettings());
-        document.getElementById('btn-toolbar-a11y')?.addEventListener('click', () => window.AndroidBridge.openAccessibilitySettings());
-        document.getElementById('btn-toolbar-float')?.addEventListener('click', () => window.AndroidBridge.startFloatingWindow());
-    }
-
-    document.getElementById('btn-toolbar-refresh')?.addEventListener('click', () => {
-        if (window.refreshRandomBackground) window.refreshRandomBackground();
-    });
-
-    const settingsPage = document.getElementById('settings-page');
-    document.getElementById('btn-settings')?.addEventListener('click', () => {
-        hideToolbar();
-        settingsPage.style.display = 'flex';
-        setTimeout(() => settingsPage.style.opacity = '1', 10);
-        settingsPage.classList.add('show');
-    });
-    document.getElementById('btn-close-settings')?.addEventListener('click', () => {
-        showToolbar();
-        settingsPage.style.opacity = '0';
-        settingsPage.classList.remove('show');
-        setTimeout(() => settingsPage.style.display = 'none', 300);
-    });
-
-    document.getElementById('set-overlay')?.addEventListener('click', () => window.AndroidBridge?.openOverlaySettings());
-    document.getElementById('set-a11y')?.addEventListener('click', () => window.AndroidBridge?.openAccessibilitySettings());
-    document.getElementById('set-github')?.addEventListener('click', () => window.open('https://github.com/OneStarZero/SkyMusic', '_blank'));
-
-    const limitModal = document.getElementById('smsi-modal-limit');
-    document.getElementById('smsi-btn-cancel-limit')?.addEventListener('click', () => limitModal.classList.remove('smsi-show'));
-    document.getElementById('smsi-btn-save-split')?.addEventListener('click', () => {
-        limitModal.classList.remove('smsi-show');
-        window.dispatchEvent(new CustomEvent('smsi:save-split'));
-    });
-
-    document.getElementById('dropZone').addEventListener('click', function(e) {
-        if (e.target.tagName === 'INPUT') return;
-        if (isApp && window.AndroidBridge.openMidiPicker) {
-            e.preventDefault();
-            window.AndroidBridge.openMidiPicker();
-        }
-    });
-
-    // 实时权限刷新回调，确保每次状态变化都会重绘 toolbar
-    window.onNativeStateSync = function(rawState) {
-        try {
-            const state = typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
-            if (!state) return;
-            
-            const btnOverlay = document.getElementById('btn-toolbar-overlay');
-            const btnA11y = document.getElementById('btn-toolbar-a11y');
-
-            if (btnOverlay) {
-                if (state.hasOverlay) {
-                    btnOverlay.textContent = '✅ 悬浮窗权限';
-                    btnOverlay.style.color = '#86EFAC';
-                    btnOverlay.style.borderColor = 'rgba(134,239,172,0.3)';
-                    btnOverlay.style.background = 'rgba(134,239,172,0.1)';
-                } else {
-                    btnOverlay.textContent = '❌ 悬浮窗权限';
-                    btnOverlay.style.color = '#F87171';
-                    btnOverlay.style.borderColor = 'rgba(248,113,113,0.3)';
-                    btnOverlay.style.background = 'rgba(248,113,113,0.1)';
-                }
-            }
-
-            if (btnA11y) {
-                if (state.hasAccessibility) {
-                    btnA11y.textContent = '✅ 无障碍权限';
-                    btnA11y.style.color = '#86EFAC';
-                    btnA11y.style.borderColor = 'rgba(134,239,172,0.3)';
-                    btnA11y.style.background = 'rgba(134,239,172,0.1)';
-                } else {
-                    btnA11y.textContent = '❌ 无障碍权限';
-                    btnA11y.style.color = '#F87171';
-                    btnA11y.style.borderColor = 'rgba(248,113,113,0.3)';
-                    btnA11y.style.background = 'rgba(248,113,113,0.1)';
-                }
-            }
-        } catch (_) {}
-    };
-});
-</script>
-
+<!-- 业务模块 -->
 <script type="module" src="./js/main.js"></script>
 <script type="module" src="./js/app-ui.js"></script>
 </body>

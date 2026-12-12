@@ -12,13 +12,11 @@ import {
     formatTime
 } from './preview-player.js';
 
-// 兼容 UMD 打包的 default 导出
 const Midi = ToneMidi.Midi || ToneMidi.default || ToneMidi;
 
 const KEY_MAP = { 60: "1Key0", 62: "1Key1", 64: "1Key2", 65: "1Key3", 67: "1Key4", 69: "1Key5", 71: "1Key6", 72: "1Key7", 74: "1Key8", 76: "1Key9" };
 const VALID_KEYS = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76];
 
-/** 反向映射：1Key0 → 60 */
 const KEY_TO_MIDI = {};
 for (const k in KEY_MAP) {
     KEY_TO_MIDI[KEY_MAP[k]] = parseInt(k, 10);
@@ -67,9 +65,7 @@ function applyLongNoteFilterIfEnabled(notes, activeModel, logger) {
 
     const maxDurMs = 1000;
     let removedCount = 0;
-    
-    const uniqueKept = new Set();
-    
+
     const kept = notes.filter(n => {
         const durMs = typeof n.durationMs === 'number' ? n.durationMs : (typeof n.duration === 'number' ? n.duration * 1000 : 0);
         if (durMs > maxDurMs) { 
@@ -103,8 +99,6 @@ function ensureSheetImageButton(container, onClick) {
     };
     return btn;
 }
-
-/* ==================== 试听数据收集 ==================== */
 
 function collectOriginalNotes(midiData, selectedIndices) {
     const notes = [];
@@ -152,10 +146,7 @@ function calcTotalMs(notes) {
     return max;
 }
 
-/* ==================== 主入口 ==================== */
-
 export function initMidi() {
-    // 1. 绑定长音过滤开关点击动画
     const filterRow = document.getElementById('filterLongNotesRow');
     const filterSwitch = document.getElementById('filterLongNotesSwitch');
     if (filterRow && filterSwitch) {
@@ -164,7 +155,6 @@ export function initMidi() {
         });
     }
 
-    // 2. 把试听原曲面板移动到音轨列表下方
     const srcPanelEl = document.getElementById('previewSrcPanel');
     const trackContainer = document.getElementById('trackListContainer');
     if (srcPanelEl && trackContainer && trackContainer.parentNode) {
@@ -188,7 +178,6 @@ export function initMidi() {
     let lastConvertContext = null;
     let isConverting = false;
 
-    /* ==================== 原曲试听 UI ==================== */
     const srcPanel = document.getElementById('previewSrcPanel');
     const srcTime = document.getElementById('previewSrcTime');
     const srcState = document.getElementById('previewSrcState');
@@ -199,7 +188,6 @@ export function initMidi() {
     const btnSrcToggle = document.getElementById('btnPreviewSrcToggle');
     const btnSrcStop = document.getElementById('btnPreviewSrcStop');
 
-    /* ==================== 谱面试听 UI ==================== */
     const sheetPanel = document.getElementById('previewSheetPanel');
     const sheetTime = document.getElementById('previewSheetTime');
     const sheetState = document.getElementById('previewSheetState');
@@ -220,7 +208,6 @@ export function initMidi() {
         if (sheetPanel) sheetPanel.hidden = true;
     }
 
-    /* ==================== 进度条拖动 seek ==================== */
     function bindSeek(progressEl) {
         if (!progressEl) return;
         let dragging = false;
@@ -254,7 +241,6 @@ export function initMidi() {
     bindSeek(srcProgress);
     bindSeek(sheetProgress);
 
-    /* ==================== 面板 UI ==================== */
     function resetPanelUI(which) {
         if (which === 'src') {
             if (srcTime) srcTime.textContent = '0:00 / 0:00';
@@ -398,7 +384,6 @@ export function initMidi() {
     if (btnSheetToggle) btnSheetToggle.addEventListener('click', () => btnSheetToggle.classList.contains('is-paused') ? resumePreview() : pausePreview());
     if (btnSheetStop) btnSheetStop.addEventListener('click', stopAllPreview);
 
-    /* ==================== 结果卡片显隐 ==================== */
     function hideResultSmoothly() {
         if (resultCard.style.display === 'none') return;
         resultCard.classList.remove('fade-in');
@@ -410,7 +395,6 @@ export function initMidi() {
         }, 300);
     }
 
-    /* ==================== 模型切换 ==================== */
     const modelContainer = document.getElementById('modelContainer');
     if (modelContainer) {
         modelContainer.addEventListener('click', (e) => {
@@ -650,41 +634,29 @@ export function initMidi() {
 
                 const totalDurationSec = ((allNotes[allNotes.length - 1].time - allNotes[0].time) / 1000).toFixed(2);
 
-                // ★ 终极元数据：把一切能想到的细节都写进 JSON
                 const fullMetadata = {
-                    // 核心信息
                     name: finalSongName,
                     author: finalAuthor,
                     transcribedBy: finalTranscriber,
                     model: modelName,
-                    
-                    // 播放参数
                     bpm: studioSpeed,
                     keyCount: 15,
                     bitsPerPage: 16,
                     pitchLevel: 0,
                     isComposed: false,
                     isEncrypted: false,
-                    
-                    // 歌曲统计数据
                     totalNotes: allNotes.length,
                     durationSec: parseFloat(totalDurationSec),
                     originalBpm: originalBpm,
                     pitchShift: shift,
-                    
-                    // 环境与生成细节
                     generateDate: new Date().toISOString().replace('T', ' ').substring(0, 19),
                     originalTracksCount: currentMidiData.tracks.length,
                     extractedTracks: Array.from(selectedTrackIndices).map(i => currentMidiData.tracks[i].name || `Track ${i+1}`).join(' | '),
                     instrumentsUsed: Array.from(new Set(currentMidiData.tracks.filter((t,i)=>selectedTrackIndices.has(i)).map(t=>t.instrument.name||'Unknown'))).join(', '),
                     mergeChordWindowMs: mergeWindowMs,
                     longNoteFiltered: document.getElementById('filterLongNotesSwitch')?.classList.contains('active'),
-                    
-                    // 用户代理环境
                     generator: "SkyMusic",
                     userAgent: navigator.userAgent,
-                    
-                    // 音符数据放在最尾部
                     songNotes: allNotes 
                 };
 

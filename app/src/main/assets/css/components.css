@@ -54,3 +54,41 @@ input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .filter-toggle.active { background: #38BDF8; box-shadow: 0 0 10px rgba(56, 189, 248, 0.4); }
 .filter-toggle-handle { width: 22px; height: 22px; background: #FFFFFF; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2); }
 .filter-toggle.active .filter-toggle-handle { transform: translateX(20px); }
+/* 保持前面所有的卡片样式不变，只把最后的右上角按钮组换成这个： */
+
+/* ==================== 右上角悬浮球 ==================== */
+#top-right-actions {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 9999;
+    /* 默认一定是 flex，不要加 !important，让 JS 可以直接覆盖 display */
+    display: flex; 
+    gap: 10px;
+}
+
+.circle-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    outline: none;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: all 0.2s;
+    font-size: 20px;
+    border: 1px solid rgba(253,224,71,0.3);
+    background: rgba(253,224,71,0.1);
+    color: #FDE047;
+}
+.circle-btn:active {
+    transform: scale(0.9) rotate(90deg);
+}
+.btn-settings-custom {
+    background: rgba(255,255,255,0.04) !important;
+    border: 1px solid rgba(255,255,255,0.1) !important;
+    color: #CBD5E1 !important;
+}

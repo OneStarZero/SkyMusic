@@ -10,12 +10,20 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.view.View
+import android.view.WindowManager
 import android.webkit.*
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.skymusic.preview.PreviewBridge
 import org.json.JSONObject
 import java.io.File
@@ -28,6 +36,7 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
     private var webViewInstance: WebView? = null
     private var density = 1f
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val midiPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK && result.data != null) {
@@ -46,6 +55,13 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // ★ 开启沉浸式全屏，防止顶部被状态栏遮挡
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.statusBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
         Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
             try {
@@ -88,7 +104,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContentView(webViewInstance)
-        pushBridgeStateToWeb()
+        
+        // 避免被导航栏或状态栏遮挡，设置底部内边距等（如果适用）
+        ViewCompat.setOnApplyWindowInsetsListener(webViewInstance!!) { v, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(0, systemBars.top, 0, systemBars.bottom)
+            insets
+        }
+
+        mainHandler.postDelayed({ pushBridgeStateToWeb() }, 100)
 
         PreviewBridge.setOnStateChange { state, progressMs, totalMs ->
             runOnUiThread {
@@ -108,13 +132,20 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // ★ 实时刷新权限状态
+        ToolbarOverlayService.start(this)
         pushBridgeStateToWeb()
+        // 延迟多次推送，确保网页 DOM 完全渲染后能收到正确的环境状态
+        mainHandler.postDelayed({ pushBridgeStateToWeb() }, 300)
+        mainHandler.postDelayed({ pushBridgeStateToWeb() }, 1000)
     }
+
+    // ★ 移除了 onPause() 里的 ToolbarOverlayService.stop(this)，避免误杀
+    // 改为在真正销毁时清理
 
     override fun onDestroy() {
         PreviewBridge.stop()
         PreviewBridge.setOnStateChange(null)
+        ToolbarOverlayService.stop(this)
         webViewInstance?.apply {
             stopLoading()
             removeJavascriptInterface("AndroidBridge")
@@ -137,11 +168,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun hasOverlayPermission(): Boolean {
+    fun hasOverlayPermission(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
     }
 
-    private fun openOverlayPermissionSettings() {
+    fun openOverlayPermissionSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (e: Exception) {}
         }
@@ -168,6 +199,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class WebAppInterface {
+        @JavascriptInterface
+        fun getAppVersion(): String {
+            return try {
+                val pInfo = packageManager.getPackageInfo(packageName, 0)
+                pInfo.versionName ?: "0.2.2"
+            } catch (_: Exception) { "0.2.2" }
+        }
+
         @JavascriptInterface
         fun startPlay(jsonString: String) = runOnUiThread { handleSendApp(jsonString) }
 
@@ -207,7 +246,6 @@ class MainActivity : AppCompatActivity() {
             return try {
                 val baseDir = File(Environment.getExternalStorageDirectory(), "SkyMusic-OneStar")
                 if (!baseDir.exists()) baseDir.mkdirs()
-
                 SheetImageExporter.export(baseDir, payloadJson) { text, percent ->
                     runOnUiThread {
                         val safeText = JSONObject.quote(text)
@@ -224,25 +262,18 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun playPreview(payloadJson: String): Boolean = PreviewBridge.play(payloadJson)
-
         @JavascriptInterface
         fun pausePreview() = PreviewBridge.pause()
-
         @JavascriptInterface
         fun resumePreview() = PreviewBridge.resume()
-
         @JavascriptInterface
         fun stopPreview() = PreviewBridge.stop()
-
         @JavascriptInterface
         fun seekPreview(ms: Long) = PreviewBridge.seek(ms)
-
         @JavascriptInterface
         fun isPreviewPlaying(): Boolean = PreviewBridge.isPlaying()
-
         @JavascriptInterface
         fun isPreviewPaused(): Boolean = PreviewBridge.isPaused()
-
         @JavascriptInterface
         fun isPreviewActive(): Boolean = PreviewBridge.isActive()
 
@@ -280,7 +311,7 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
             Toast.makeText(this, "√ 已发送至悬浮窗", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "✕ 发送失败: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "× 发送失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -302,7 +333,7 @@ class MainActivity : AppCompatActivity() {
             File(folder, safeFileName).writeText(fullJson, Charsets.UTF_8)
             Toast.makeText(this, "√ 已保存", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "✕ 保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "× 保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 }

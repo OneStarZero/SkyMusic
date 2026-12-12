@@ -184,7 +184,7 @@ export const OVERLAY_CSS = `
   .smsi-theme-panel { 
     position:absolute; top: 50%; left: 50%; transform: translate(-50%, -45%) scale(0.95); 
     opacity: 0; pointer-events: none; width: min(92%, 400px); max-height: 75vh; 
-    background: rgba(11, 17, 32, 0.55); 
+    background: rgba(11, 17, 32, 0.75); 
     border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 24px;
     display: flex; flex-direction: column; z-index: 100; overflow: hidden; 
     box-shadow: 0 20px 40px rgba(0,0,0,0.8);
