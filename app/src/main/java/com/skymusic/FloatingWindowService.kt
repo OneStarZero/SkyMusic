@@ -161,6 +161,10 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         defaultSpeed = FloatingWindowHelpers.roundSpeed(prefs.getFloat("default_speed", 1.0f))
         currentSpeed = defaultSpeed
         clickToleranceMs = prefs.getLong("click_tolerance", 25L)
+        
+        // ★ 注入容差给引擎
+        autoPlayEngine.clickToleranceMs = clickToleranceMs
+
         ballSizeDp = prefs.getFloat("ball_size_dp", 44f).coerceIn(38f, 84f)
         panelAlpha = prefs.getFloat("panel_alpha", 0.85f).coerceIn(0.60f, 1.0f)
         autoBackToList = prefs.getBoolean("auto_back_list", true)
@@ -604,7 +608,16 @@ class FloatingWindowService : Service(), AutoPlayEngine.Listener {
         )
         addDivider()
 
-        item("点击容差", "${clickToleranceMs}ms") { clickToleranceMs = when (clickToleranceMs) { 15L -> 25L; 25L -> 40L; else -> 15L }; prefs.edit().putLong("click_tolerance", clickToleranceMs).apply(); refreshSettingsKeepScroll() }
+        item("点击容差", "${clickToleranceMs}ms") { 
+            clickToleranceMs = when (clickToleranceMs) { 15L -> 25L; 25L -> 40L; else -> 15L }
+            prefs.edit().putLong("click_tolerance", clickToleranceMs).apply()
+            
+            // ★ 实时同步给引擎
+            autoPlayEngine.clickToleranceMs = clickToleranceMs
+            
+            refreshSettingsKeepScroll() 
+        }
+        
         item("播完回列表", if (autoBackToList) "开" else "关") { autoBackToList = !autoBackToList; prefs.edit().putBoolean("auto_back_list", autoBackToList).apply(); refreshSettingsKeepScroll() }
 
         sectionTitle("显示")

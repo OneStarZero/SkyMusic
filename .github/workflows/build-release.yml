@@ -13,12 +13,12 @@ jobs:
 
     steps:
       - name: Checkout Source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: '17'
@@ -26,7 +26,7 @@ jobs:
 
       # 极速构建核心：官方 Gradle 缓存机制
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
 
@@ -57,21 +57,32 @@ jobs:
         if: always()
         run: rm -f app/release.keystore
 
-      # 自动重命名并输出体积
-      - name: Rename and Report APK
+      # 动态获取版本号并重命名
+      - name: Rename APK with Version
+        id: get_version
         run: |
           cd app/build/outputs/apk/release/
-          if [ -f "app-release.apk" ]; then
-            mv app-release.apk SkyMusic-0.2.0.apk
-          elif ls *.apk >/dev/null 2>&1; then
-            mv "$(ls *.apk | head -n 1)" SkyMusic-0.2.0.apk
+          
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*["\047]([^"\047]+)' ../../../build.gradle.kts | head -1 | sed -E 's/versionName\s*=\s*["\047]//')
+          if [ -z "$VERSION_NAME" ]; then
+            VERSION_NAME="0.2.2"
           fi
-          ls -lh SkyMusic-0.2.0.apk
+          
+          echo "Extracted Version: $VERSION_NAME"
+          echo "VERSION_NAME=$VERSION_NAME" >> $GITHUB_ENV
+          
+          if [ -f "app-release.apk" ]; then
+            mv app-release.apk SkyMusic-$VERSION_NAME.apk
+          elif ls *.apk >/dev/null 2>&1; then
+            mv "$(ls *.apk | head -n 1)" SkyMusic-$VERSION_NAME.apk
+          fi
+          
+          ls -lh SkyMusic-$VERSION_NAME.apk
 
       # 上传打包好的 APK
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: SkyMusic-Release-0.2.0
-          path: app/build/outputs/apk/release/SkyMusic-0.2.0.apk
+          name: SkyMusic-Release-${{ env.VERSION_NAME }}
+          path: app/build/outputs/apk/release/SkyMusic-${{ env.VERSION_NAME }}.apk
           retention-days: 7

@@ -35,9 +35,7 @@ class SkyAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * ★ 无上限点击注入
-     * 将一帧内的所有按键打包成一个 GestureDescription，每个按键独立 Stroke
-     * 这样不论同帧有多少个音符，系统都只算作 1 次手势，彻底解决吞音与队列溢出限制
+     * 精准注入，按下时长缩短为 15ms
      */
     @RequiresApi(Build.VERSION_CODES.N)
     fun clickPoints(points: List<Pair<Float, Float>>) {
@@ -45,18 +43,16 @@ class SkyAccessibilityService : AccessibilityService() {
 
         try {
             val builder = GestureDescription.Builder()
-            val baseDuration = 35L // 光遇单次按下 35ms，短促且完美识别
+            // ★ 时长缩短为 15ms，解决快速连音被吞问题
+            val baseDuration = 15L 
 
-            // 遍历当前帧需要按下的所有点
             for ((x, y) in points) {
                 val path = Path()
-                // 加入 ±1 像素随机偏移防反作弊
+                // ±1 像素防检测
                 val offsetX = x + (Math.random() * 2 - 1).toFloat()
                 val offsetY = y + (Math.random() * 2 - 1).toFloat()
-                
                 path.moveTo(offsetX, offsetY)
                 
-                // 每个点作为一个独立的 Stroke，加入同一个手势中
                 val stroke = GestureDescription.StrokeDescription(path, 0, baseDuration)
                 builder.addStroke(stroke)
             }

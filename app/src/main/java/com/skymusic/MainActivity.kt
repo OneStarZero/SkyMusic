@@ -56,7 +56,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // ★ 开启沉浸式全屏，防止顶部被状态栏遮挡
+        // 开启沉浸式全屏
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         val controller = WindowInsetsControllerCompat(window, window.decorView)
@@ -105,7 +105,7 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(webViewInstance)
         
-        // 避免被导航栏或状态栏遮挡，设置底部内边距等（如果适用）
+        // 避免被导航栏或状态栏遮挡
         ViewCompat.setOnApplyWindowInsetsListener(webViewInstance!!) { v, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(0, systemBars.top, 0, systemBars.bottom)
@@ -132,20 +132,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        ToolbarOverlayService.start(this)
+        // ★ 已删除 ToolbarOverlayService.start(this)，防止与网页端工具栏冲突
         pushBridgeStateToWeb()
-        // 延迟多次推送，确保网页 DOM 完全渲染后能收到正确的环境状态
         mainHandler.postDelayed({ pushBridgeStateToWeb() }, 300)
         mainHandler.postDelayed({ pushBridgeStateToWeb() }, 1000)
     }
 
-    // ★ 移除了 onPause() 里的 ToolbarOverlayService.stop(this)，避免误杀
-    // 改为在真正销毁时清理
-
     override fun onDestroy() {
         PreviewBridge.stop()
         PreviewBridge.setOnStateChange(null)
-        ToolbarOverlayService.stop(this)
         webViewInstance?.apply {
             stopLoading()
             removeJavascriptInterface("AndroidBridge")
