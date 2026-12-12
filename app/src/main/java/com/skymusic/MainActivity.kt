@@ -302,3 +302,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "✅ 已保存", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             Toast.makeText(this, "✕ 保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
