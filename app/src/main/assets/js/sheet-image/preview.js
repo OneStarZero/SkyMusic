@@ -18,7 +18,7 @@ export const view = {
   _lastRows: -1, _lastTol: -1,
   saveTimeoutId: null,
   key15Btn: null, key9Btn: null,
-  tipPageIndex: 0 // ★ 未选中提示的当前页码
+  tipPageIndex: 0
 };
 
 let isRendering = false;
@@ -32,7 +32,6 @@ let currentPercent = 0;
 let progressHistory = [];
 
 function showProgress(text, percent) {
-  // 1. 缺失的显示逻辑补上：确保进度界面出现并显示文字
   if (!view.progOverlay) {
     console.warn("【警告】找不到进度遮罩元素，请检查 DOM 是否加载完整");
     return;
@@ -43,7 +42,6 @@ function showProgress(text, percent) {
   percent = Number(percent) || 0;
   const now = Date.now();
   
-  // 2. 初始化
   if (percent <= 0) {
     startTime = now;
     currentPercent = 0;
@@ -52,11 +50,10 @@ function showProgress(text, percent) {
     const timeEl = document.getElementById('smsi-progress-time');
     if (timeEl) timeEl.textContent = '预计剩余: 计算中...';
     
-    // 3. 开启假进度，防卡死
     if (fakeTimer) clearInterval(fakeTimer);
     fakeTimer = setInterval(() => {
         if (currentPercent < 99) {
-            let next = currentPercent + 0.2 + Math.random() * 0.3; // 缓慢爬升
+            let next = currentPercent + 0.2 + Math.random() * 0.3;
             if (next > 99) next = 99;
             updateUIOnly(next);
         }
@@ -73,24 +70,20 @@ function showProgress(text, percent) {
     return;
   }
 
-  // 4. 收到真实进度，更新并关闭“大步长”的假进度
   currentPercent = percent;
   updateUIOnly(percent);
 
   const lastRecord = progressHistory[progressHistory.length - 1];
-  // 如果进度发生了变化，或者距离上次记录超过了 500ms，就记录一次
   if (percent > lastRecord.p || (now - lastRecord.t > 500)) {
     progressHistory.push({ p: percent, t: now });
   }
 
-  // 5. 滑动窗口：只保留最近 5 秒的历史记录
   while (progressHistory.length > 1 && now - progressHistory[0].t > 5000) {
     progressHistory.shift();
   }
 
   let speed = 0;
 
-  // 优先使用最近 5 秒的速度
   if (progressHistory.length >= 2) {
     const first = progressHistory[0];
     const last = progressHistory[progressHistory.length - 1];
@@ -99,7 +92,6 @@ function showProgress(text, percent) {
     if (deltaT > 0.5) speed = deltaP / deltaT; 
   } 
   
-  // 如果卡死了，用从 0% 开始的全局平均速度保底
   if (speed <= 0 && startTime > 0) {
     const totalElapsed = (now - startTime) / 1000;
     if (totalElapsed > 2) {
@@ -107,7 +99,6 @@ function showProgress(text, percent) {
     }
   }
 
-  // 算出时间
   if (speed > 0.001) {
     const remainingSec = Math.ceil((100 - percent) / speed);
     let timeText = '预计剩余: 计算中...';
@@ -123,7 +114,6 @@ function showProgress(text, percent) {
   }
 }
 
-// 统一更新 UI 的辅助函数
 function updateUIOnly(pct) {
     if (view.progFill) view.progFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
     const pctEl = document.getElementById('smsi-progress-percent');
@@ -196,7 +186,7 @@ function updateSelectUI() {
   
   if (view.unselectedTipEl) {
     if (unselected.length > 0) {
-      const ITEMS_PER_PAGE = 30; // 每页显示 30 个按钮
+      const ITEMS_PER_PAGE = 30;
       const totalTipPages = Math.ceil(unselected.length / ITEMS_PER_PAGE);
       
       if (view.tipPageIndex >= totalTipPages) view.tipPageIndex = totalTipPages - 1;
@@ -273,7 +263,6 @@ async function saveBrowserImage(isLong) {
       const canvases = [];
       const total = view.pages.length;
       
-      // 1. 生成单页（0% - 50%）
       for (let i = 0; i < total; i++) {
         const c = document.createElement('canvas');
         let globalStart = 0;
@@ -281,10 +270,9 @@ async function saveBrowserImage(isLong) {
         drawPageToCanvas(c, view.pages[i], i, globalStart, total, meta, exportStyle, 1.0);
         canvases.push(c);
         showProgress(`生成长图中... ${i+1}/${total}`, Math.round((i/total)*50));
-        await new Promise(r => setTimeout(r, 20)); // 必须加延迟让浏览器刷新 UI
+        await new Promise(r => setTimeout(r, 20));
       }
       
-      // 2. 拼接阶段（50% - 95%）
       const gapPx = Math.round(exportStyle.pad * 0.6);
       let totalH = 0, maxW = 0;
       canvases.forEach(c => { totalH += c.height; if (c.width > maxW) maxW = c.width; });
@@ -298,7 +286,6 @@ async function saveBrowserImage(isLong) {
       ctx.fillRect(0, 0, maxW, totalH);
       
       let y = 0;
-      // ★ 核心修复：分片绘制，让拼接也有平滑的进度
       for (let i = 0; i < canvases.length; i++) {
         const c = canvases[i];
         ctx.drawImage(c, (maxW - c.width)/2, y);
@@ -306,10 +293,9 @@ async function saveBrowserImage(isLong) {
         
         const pct = 50 + Math.round((i / canvases.length) * 45);
         showProgress(`拼接图片中... ${i+1}/${canvases.length}`, pct);
-        await new Promise(r => setTimeout(r, 15)); // 释放主线程，刷新时间
+        await new Promise(r => setTimeout(r, 15));
       }
       
-      // 3. 导出下载（95% - 100%）
       showProgress('正在生成最终图片...', 98);
       await new Promise(r => setTimeout(r, 100));
       
@@ -324,7 +310,6 @@ async function saveBrowserImage(isLong) {
       }, 'image/png');
       
     } else {
-      // 打包 ZIP 的逻辑（0% - 100%）
       const targets = [];
       for (let i = 0; i < view.pages.length; i++) {
         if (view.selected[i]) targets.push(i);
@@ -422,7 +407,6 @@ function setupGestures() {
   }, { passive: false });
 }
 
-// ★ 统一的退出/隐藏逻辑 (修复主页面隐藏)
 function closeOverlay() {
   if (view.root) view.root.style.display = 'none';
   const mainView = document.getElementById('viewMidi');
@@ -434,10 +418,14 @@ function closeOverlay() {
   if (btnSettings) btnSettings.style.display = 'flex';
   const btnRefresh = document.getElementById('btn-refresh-bg');
   if (btnRefresh) btnRefresh.style.display = 'flex';
+  
+  const toolbar = document.getElementById('html-toolbar');
+  const settingsBtn = document.getElementById('settings-btn-container');
+  if (toolbar) toolbar.style.display = 'flex';
+  if (settingsBtn) settingsBtn.style.display = 'block';
 }
 
 function onOverlayClick(e) {
-  // ★ 翻页按钮拦截
   const tipNav = e.target.closest('.tip-page-nav');
   if (tipNav) {
     const dir = parseInt(tipNav.getAttribute('data-tip-nav'), 10);
@@ -446,7 +434,6 @@ function onOverlayClick(e) {
     return;
   }
 
-  // ★ 页码跳转拦截
   const tipBtn = e.target.closest('.tip-page-btn');
   if (tipBtn) {
     const targetPage = parseInt(tipBtn.getAttribute('data-jump-page'), 10) - 1;
@@ -491,36 +478,30 @@ function onOverlayClick(e) {
   else if (act === 'save' || act === 'save-long') {
     const isLong = act === 'save-long';
     
-    // ★ 核心拦截逻辑
     if (isLong && view.pages.length > 80) {
       const modal = document.getElementById('smsi-modal-limit');
       const countEl = document.getElementById('smsi-limit-count');
       
       if (modal && countEl) {
-        // 1. 显示弹窗并更新数字
         countEl.textContent = view.pages.length;
-        modal.style.display = 'flex'; // 先让它可以被渲染
-        void modal.offsetWidth;       // 强制重绘
-        modal.style.opacity = '1';    // 触发透明渐变动画
+        modal.style.display = 'flex'; 
+        void modal.offsetWidth;       
+        modal.style.opacity = '1';    
         modal.classList.add('smsi-show');
 
-        // 2. 绑定“取消”按钮
         document.getElementById('smsi-btn-cancel-limit').onclick = () => {
           modal.style.opacity = '0';
           setTimeout(() => { modal.style.display = 'none'; }, 300);
           modal.classList.remove('smsi-show');
         };
 
-        // 3. 绑定“保存分页”按钮
         document.getElementById('smsi-btn-save-split').onclick = () => {
-          // 先关掉弹窗
           modal.style.opacity = '0';
           setTimeout(() => { modal.style.display = 'none'; }, 300);
           modal.classList.remove('smsi-show');
           
-          // ★ 直接执行普通保存逻辑，绕开这个 if (isLong) 拦截
           if (!window.AndroidBridge || !window.AndroidBridge.saveSheetImage) {
-            saveBrowserImage(false); // false 表示保存分页
+            saveBrowserImage(false); 
           } else {
             showProgress('正在后台保存...', 0);
             if (view.saveTimeoutId) clearTimeout(view.saveTimeoutId);
@@ -534,7 +515,7 @@ function onOverlayClick(e) {
               try {
                 const pagesPayload = view.pages.map((p, i) => ({ index: i, columns: p.columns }));
                 const safeStyle = JSON.parse(JSON.stringify(view.style || {}));
-                const safeInfoItems = JSON.parse(JSON.stringify(view.infoItems || []));
+                const safeInfoItems = JSON.parse(JSON.stringify(view.infoItems || {}));
                 const payload = {
                   songName: view.title || '未命名',
                   rows: view.rows,
@@ -543,8 +524,8 @@ function onOverlayClick(e) {
                   rowsPerPage: view.customRows,
                   style: safeStyle,
                   infoItems: safeInfoItems,
-                  longOnly: false, // 强制为 false，只存分页
-                  pages: pagesPayload.filter((_, i) => view.selected[i]) // 过滤掉未选中的页
+                  longOnly: false, 
+                  pages: pagesPayload.filter((_, i) => view.selected[i]) 
                 };
                 window.AndroidBridge.saveSheetImage(JSON.stringify(payload));
               } catch (err) {
@@ -556,7 +537,7 @@ function onOverlayClick(e) {
           }
         };
       }
-      return; // 拦截结束，不往下执行原本的保存
+      return; 
     }
     
     if (!window.AndroidBridge || !window.AndroidBridge.saveSheetImage) {
@@ -575,7 +556,7 @@ function onOverlayClick(e) {
       try {
         const pagesPayload = view.pages.map((p, i) => ({ index: i, columns: p.columns }));
         const safeStyle = JSON.parse(JSON.stringify(view.style || {}));
-        const safeInfoItems = JSON.parse(JSON.stringify(view.infoItems || []));
+        const safeInfoItems = JSON.parse(JSON.stringify(view.infoItems || {}));
         const payload = {
           songName: view.title || '未命名',
           rows: view.rows,
@@ -605,12 +586,17 @@ export function openSheetImagePreview(sheet, opts) {
   view.tipPageIndex = 0;
   view.style = getThemeStyle('morning', 'round');
 
-  // ★ 恢复隐藏主页面逻辑
   const mainView = document.getElementById('viewMidi');
   if (mainView) {
     savedScrollTop = window.scrollY || document.documentElement.scrollTop;
     mainView.style.display = 'none';
   }
+  
+  const toolbar = document.getElementById('html-toolbar');
+  const settingsBtn = document.getElementById('settings-btn-container');
+  if (toolbar) toolbar.style.display = 'none';
+  if (settingsBtn) settingsBtn.style.display = 'none';
+
   const btnSettings = document.getElementById('btn-settings');
   if (btnSettings) btnSettings.style.display = 'none';
   const btnRefresh = document.getElementById('btn-refresh-bg');

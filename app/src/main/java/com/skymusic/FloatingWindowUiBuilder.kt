@@ -289,7 +289,7 @@ internal class FloatingWindowUiBuilder(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val pct = (panelAlpha * 100f).toInt().coerceIn(35, 100)
+        val pct = (panelAlpha * 100f).toInt().coerceIn(60, 100)
         val tvVal = TextView(context).apply {
             text = "$pct%"
             setTextColor(accentColor)
@@ -302,7 +302,7 @@ internal class FloatingWindowUiBuilder(
 
         val sb = SeekBar(context).apply {
             max = 65
-            progress = (pct - 35).coerceIn(0, 65)
+            progress = (pct - 60).coerceIn(0, 65)
             layoutParams = LinearLayout.LayoutParams(-1, dp(22f)).apply { topMargin = dp(4f) }
             setOnTouchListener { _, event ->
                 when (event.action) {
@@ -319,7 +319,7 @@ internal class FloatingWindowUiBuilder(
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
                     if (!fromUser) return
-                    val currentPct = (35 + p).coerceIn(35, 100)
+                    val currentPct = (60 + p).coerceIn(60, 100)
                     tvVal.text = "$currentPct%"
                     onPreviewAlpha(currentPct / 100f)
                 }
@@ -328,7 +328,7 @@ internal class FloatingWindowUiBuilder(
                 }
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
                     val p = seekBar?.progress ?: return
-                    val currentPct = (35 + p).coerceIn(35, 100)
+                    val currentPct = (60 + p).coerceIn(60, 100)
                     tvVal.text = "$currentPct%"
                     onCommitAlpha(currentPct / 100f)
                 }

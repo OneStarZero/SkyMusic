@@ -6,7 +6,6 @@
     <meta name="theme-color" content="#0B1120">
     <title>SkyMusic</title>
     
-    <!-- 模块化 CSS 引入 -->
     <link rel="stylesheet" href="./css/base.css">
     <link rel="stylesheet" href="./css/components.css">
     <link rel="stylesheet" href="./css/preview.css">
@@ -37,14 +36,22 @@
 <div class="content-wrapper">
     <div id="toast-container"></div>
 
+    <!-- ★ 顶部工具栏 -->
+    <div id="html-toolbar" style="position:fixed; top:16px; left:16px; z-index:9999; display:flex; gap:8px; align-items:center; flex-wrap:wrap; max-width:calc(100% - 90px);">
+        <button id="btn-toolbar-overlay" class="top-perm-capsule native-only" style="height:34px; padding:0 12px; border-radius:17px; font-size:12px; font-weight:600; border:1px solid #475569; background:rgba(255,255,255,0.05); color:#CBD5E1;">❌ 悬浮窗权限</button>
+        <button id="btn-toolbar-a11y" class="top-perm-capsule native-only" style="height:34px; padding:0 12px; border-radius:17px; font-size:12px; font-weight:600; border:1px solid #475569; background:rgba(255,255,255,0.05); color:#CBD5E1;">❌ 无障碍权限</button>
+        <button id="btn-toolbar-refresh" class="top-perm-capsule" style="height:34px; padding:0 12px; border-radius:17px; font-size:12px; font-weight:600; border:1px solid rgba(253,224,71,0.3); background:rgba(253,224,71,0.1); color:#FDE047;">刷新背景</button>
+        <button id="btn-toolbar-float" class="top-perm-capsule native-only" style="height:34px; padding:0 12px; border-radius:17px; font-size:12px; font-weight:600; border:1px solid rgba(125,211,252,0.3); background:rgba(125,211,252,0.1); color:#7DD3FC;">开启悬浮窗</button>
+    </div>
+
     <!-- 右上角设置按钮 -->
-    <div style="position:fixed; top:20px; right:20px; z-index:9999; display:flex; gap:12px; align-items:center;">
+    <div id="settings-btn-container" style="position:fixed; top:16px; right:16px; z-index:9999;">
         <button id="btn-settings" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:50%; width:44px; height:44px; display:flex; justify-content:center; align-items:center; cursor:pointer; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:#CBD5E1; font-size:22px; outline:none; transition:background 0.2s;">
             ⚙
         </button>
     </div>
 
-    <header class="app-header">
+    <header class="app-header" style="margin-top: 64px;">
         <h1>光遇 MIDI <span>✦OneStar</span></h1>
         <p class="subtitle">愿星光指引你，SkyMusic <span id="app-version-subtitle">v...</span></p>
     </header>
@@ -58,17 +65,6 @@
                 <input type="file" id="midiFile" accept=".mid, .midi, audio/midi">
             </div>
         </div>
-        
-        <!-- 原生 MIDI 点击拦截 -->
-        <script>
-            document.getElementById('dropZone').addEventListener('click', function(e) {
-                if (e.target.tagName === 'INPUT') return;
-                if (window.AndroidBridge && window.AndroidBridge.openMidiPicker) {
-                    e.preventDefault();
-                    window.AndroidBridge.openMidiPicker();
-                }
-            });
-        </script>
 
         <div class="glass-card" id="configPanel" hidden>
             <div class="section-title"><span class="icon">✦</span> 歌曲信息</div>
@@ -160,15 +156,15 @@
         <div class="settings-title">系统设置</div>
     </div>
     <div class="settings-content">
-        <div class="settings-section-title">权限管理</div>
-        <div class="setting-item" id="set-overlay">
+        <div class="settings-section-title native-only">权限管理</div>
+        <div class="setting-item native-only" id="set-overlay">
             <div class="setting-item-left">
                 <span class="setting-icon">⧉</span>
                 <div class="setting-text">悬浮窗权限<small>用于在游戏内显示控制面板</small></div>
             </div>
             <span class="setting-action">前往开启</span>
         </div>
-        <div class="setting-item" id="set-a11y">
+        <div class="setting-item native-only" id="set-a11y">
             <div class="setting-item-left">
                 <span class="setting-icon">◎</span>
                 <div class="setting-text">无障碍服务<small>用于自动点击与演奏</small></div>
@@ -199,6 +195,7 @@
         </div>
     </div>
 </div>
+
 <!-- 长图限制弹窗 -->
 <div id="smsi-modal-limit" style="display: none; position: fixed; inset: 0; z-index: 9999999; background: rgba(0,0,0,0.7); justify-content: center; align-items: center; opacity: 0; transition: opacity 0.3s ease;">
   <div style="background: rgba(15,23,42,0.95); border: 1px solid #7DD3FC; border-radius: 16px; padding: 24px; width: 80%; max-width: 320px; text-align: center; box-shadow: 0 10px 30px rgba(125,211,252,0.2);">
@@ -220,6 +217,108 @@
     "@tonejs/midi": "./js/vendor/tonejs-midi.js"
   }
 }
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const isApp = typeof window.AndroidBridge !== 'undefined';
+    
+    function hideToolbar() {
+        const toolbar = document.getElementById('html-toolbar');
+        const settingsBtn = document.getElementById('settings-btn-container');
+        if (toolbar) toolbar.style.display = 'none';
+        if (settingsBtn) settingsBtn.style.display = 'none';
+    }
+    function showToolbar() {
+        const toolbar = document.getElementById('html-toolbar');
+        const settingsBtn = document.getElementById('settings-btn-container');
+        if (toolbar) toolbar.style.display = 'flex';
+        if (settingsBtn) settingsBtn.style.display = 'block';
+    }
+
+    if (!isApp) {
+        document.querySelectorAll('.native-only').forEach(el => el.style.display = 'none');
+    } else {
+        document.getElementById('btn-toolbar-overlay')?.addEventListener('click', () => window.AndroidBridge.openOverlaySettings());
+        document.getElementById('btn-toolbar-a11y')?.addEventListener('click', () => window.AndroidBridge.openAccessibilitySettings());
+        document.getElementById('btn-toolbar-float')?.addEventListener('click', () => window.AndroidBridge.startFloatingWindow());
+    }
+
+    document.getElementById('btn-toolbar-refresh')?.addEventListener('click', () => {
+        if (window.refreshRandomBackground) window.refreshRandomBackground();
+    });
+
+    const settingsPage = document.getElementById('settings-page');
+    document.getElementById('btn-settings')?.addEventListener('click', () => {
+        hideToolbar();
+        settingsPage.style.display = 'flex';
+        setTimeout(() => settingsPage.style.opacity = '1', 10);
+        settingsPage.classList.add('show');
+    });
+    document.getElementById('btn-close-settings')?.addEventListener('click', () => {
+        showToolbar();
+        settingsPage.style.opacity = '0';
+        settingsPage.classList.remove('show');
+        setTimeout(() => settingsPage.style.display = 'none', 300);
+    });
+
+    document.getElementById('set-overlay')?.addEventListener('click', () => window.AndroidBridge?.openOverlaySettings());
+    document.getElementById('set-a11y')?.addEventListener('click', () => window.AndroidBridge?.openAccessibilitySettings());
+    document.getElementById('set-github')?.addEventListener('click', () => window.open('https://github.com/OneStarZero/SkyMusic', '_blank'));
+
+    const limitModal = document.getElementById('smsi-modal-limit');
+    document.getElementById('smsi-btn-cancel-limit')?.addEventListener('click', () => limitModal.classList.remove('smsi-show'));
+    document.getElementById('smsi-btn-save-split')?.addEventListener('click', () => {
+        limitModal.classList.remove('smsi-show');
+        window.dispatchEvent(new CustomEvent('smsi:save-split'));
+    });
+
+    document.getElementById('dropZone').addEventListener('click', function(e) {
+        if (e.target.tagName === 'INPUT') return;
+        if (isApp && window.AndroidBridge.openMidiPicker) {
+            e.preventDefault();
+            window.AndroidBridge.openMidiPicker();
+        }
+    });
+});
+
+window.onNativeStateSync = function(rawState) {
+    try {
+        const state = typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
+        if (!state) return;
+        
+        const btnOverlay = document.getElementById('btn-toolbar-overlay');
+        const btnA11y = document.getElementById('btn-toolbar-a11y');
+
+        if (btnOverlay) {
+            if (state.hasOverlay) {
+                btnOverlay.textContent = '✅ 悬浮窗权限';
+                btnOverlay.style.color = '#86EFAC';
+                btnOverlay.style.borderColor = 'rgba(134,239,172,0.3)';
+                btnOverlay.style.background = 'rgba(134,239,172,0.1)';
+            } else {
+                btnOverlay.textContent = '❌ 悬浮窗权限';
+                btnOverlay.style.color = '#F87171';
+                btnOverlay.style.borderColor = 'rgba(248,113,113,0.3)';
+                btnOverlay.style.background = 'rgba(248,113,113,0.1)';
+            }
+        }
+
+        if (btnA11y) {
+            if (state.hasAccessibility) {
+                btnA11y.textContent = '✅ 无障碍权限';
+                btnA11y.style.color = '#86EFAC';
+                btnA11y.style.borderColor = 'rgba(134,239,172,0.3)';
+                btnA11y.style.background = 'rgba(134,239,172,0.1)';
+            } else {
+                btnA11y.textContent = '❌ 无障碍权限';
+                btnA11y.style.color = '#F87171';
+                btnA11y.style.borderColor = 'rgba(248,113,113,0.3)';
+                btnA11y.style.background = 'rgba(248,113,113,0.1)';
+            }
+        }
+    } catch (_) {}
+};
 </script>
 
 <script type="module" src="./js/main.js"></script>

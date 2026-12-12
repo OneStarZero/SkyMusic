@@ -15,13 +15,10 @@ import android.widget.TextView
 object TopToolbarBuilder {
     
     private var toolbarView: LinearLayout? = null
+    private var btnOverlay: TextView? = null
+    private var btnA11y: TextView? = null
 
-    fun buildAndAttach(
-        context: Context,
-        rootLayout: FrameLayout,
-        onRefreshBg: () -> Unit,
-        onStartFloat: () -> Unit
-    ) {
+    fun buildAndAttach(context: Context, rootLayout: FrameLayout) {
         if (toolbarView != null) return
 
         val density = context.resources.displayMetrics.density
@@ -33,26 +30,17 @@ object TopToolbarBuilder {
             setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
         }
 
-        fun createBtn(
-            text: String,
-            textColorHex: String,
-            bgColorHex: String = "#1AFFFFFF",
-            strokeHex: String = "#26FFFFFF",
-            onClick: () -> Unit
-        ): TextView {
+        fun createBtn(onClick: () -> Unit): TextView {
             return TextView(context).apply {
-                this.text = text
-                // ★ 调大字号
                 textSize = 10f 
-                setTextColor(Color.parseColor(textColorHex))
+                setTextColor(Color.parseColor("#E2E8F0"))
                 gravity = Gravity.CENTER
-                // ★ 调大内边距
                 setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(12f).toFloat()
-                    setColor(Color.parseColor(bgColorHex))
-                    setStroke(dp(0.6f).coerceAtLeast(1), Color.parseColor(strokeHex))
+                    setColor(Color.parseColor("#1AFFFFFF"))
+                    setStroke(dp(0.6f).coerceAtLeast(1), Color.parseColor("#26FFFFFF"))
                 }
                 
                 setOnClickListener { 
@@ -64,7 +52,7 @@ object TopToolbarBuilder {
             }
         }
 
-        val btnOverlay = createBtn("◈ 悬浮窗权限", "#E2E8F0") {
+        btnOverlay = createBtn {
             try {
                 val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -72,7 +60,7 @@ object TopToolbarBuilder {
             } catch (e: Exception) {}
         }
         
-        val btnA11y = createBtn("◈ 无障碍权限", "#E2E8F0") {
+        btnA11y = createBtn {
             try {
                 val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -80,23 +68,11 @@ object TopToolbarBuilder {
             } catch (e: Exception) {}
         }
 
-        val btnRefreshBg = createBtn("◈ 刷新背景", "#E2E8F0") {
-            onRefreshBg()
-        }
-
-        val btnStartFloat = createBtn("◈ 开启悬浮窗", "#7DD3FC", "#2238BDF8", "#33FFFFFF") {
-            onStartFloat()
-        }
-
         val gap = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(4f), 1) }
 
         toolbar.addView(btnOverlay)
         toolbar.addView(gap)
         toolbar.addView(btnA11y)
-        toolbar.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(4f), 1) })
-        toolbar.addView(btnRefreshBg)
-        toolbar.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(4f), 1) })
-        toolbar.addView(btnStartFloat)
 
         val params = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -109,6 +85,16 @@ object TopToolbarBuilder {
 
         toolbarView = toolbar
         rootLayout.addView(toolbar, params)
+        
+        updateStatus(false, false)
+    }
+
+    fun updateStatus(hasOverlay: Boolean, hasA11y: Boolean) {
+        btnOverlay?.text = if (hasOverlay) "✅ 悬浮窗权限" else "❌ 悬浮窗权限"
+        btnOverlay?.setTextColor(if (hasOverlay) Color.parseColor("#86EFAC") else Color.parseColor("#F87171"))
+        
+        btnA11y?.text = if (hasA11y) "✅ 无障碍权限" else "❌ 无障碍权限"
+        btnA11y?.setTextColor(if (hasA11y) Color.parseColor("#86EFAC") else Color.parseColor("#F87171"))
     }
 
     fun setVisibility(visible: Boolean) {
