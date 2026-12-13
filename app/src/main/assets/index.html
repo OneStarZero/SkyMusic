@@ -6,8 +6,14 @@
     <meta name="theme-color" content="#0B1120">
     <title>SkyMusic</title>
     
-    <!-- ★ 引用合并压缩后的唯一 CSS 文件 -->
-    <link rel="stylesheet" href="./css/bundle.min.css">
+    <!-- 按原样引入所有 CSS -->
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/buttons.css">
+    <link rel="stylesheet" href="./css/components.css">
+    <link rel="stylesheet" href="./css/preview.css">
+    <link rel="stylesheet" href="./css/settings.css">
+    <link rel="stylesheet" href="./css/animations.css">
+    <link rel="stylesheet" href="./css/loading.css">
 </head>
 <body>
 
@@ -201,7 +207,7 @@
   </div>
 </div>
 
-<!-- 第三方库保留 -->
+<!-- 原始的 importmap 和散装 JS 引用 -->
 <script type="importmap">
 {
   "imports": {
@@ -210,13 +216,9 @@
 }
 </script>
 
-<!-- ★ 引用整合后的唯一核心业务 JS 文件 (esbuild 输出) -->
-<script type="module" src="./js/bundle.min.js"></script>
-
-<!-- ★ 引用未被合并的独立小模块 -->
-<script src="./js/index-logic.min.js"></script>
-<script type="module" src="./js/app-ui.min.js"></script>
-<script src="./js/update-checker.js"></script>
+<script src="./js/index-logic.js"></script>
+<script type="module" src="./js/main.js"></script>
+<script type="module" src="./js/app-ui.js"></script>
 
 </body>
 </html>
