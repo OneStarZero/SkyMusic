@@ -39,7 +39,6 @@ import android.widget.SeekBar
 import android.widget.Space
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.app.NotificationCompat
 import java.io.File
 import java.util.LinkedHashMap
 import kotlin.concurrent.thread
@@ -185,7 +184,7 @@ class FloatingWindowService : Service() {
         val channel = NotificationChannel(CHANNEL_ID, "SkyMusic 悬浮服务", NotificationManager.IMPORTANCE_LOW)
             .apply { description = "保持悬浮窗与演奏服务稳定运行"; setShowBadge(false) }
         nm.createNotificationChannel(channel)
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val notification: Notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("SkyMusic 悬浮窗已就绪").setContentText("点击返回应用管理悬浮窗与谱面")
             .setSmallIcon(android.R.drawable.ic_media_play).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -256,22 +255,25 @@ class FloatingWindowService : Service() {
         params.y = params.y.coerceIn(0, (screenH - h).coerceAtLeast(0))
     }
 
-    private fun updatePanelAlphaColor(alpha: Float) {
-        panelAlpha = alpha.coerceIn(0.60f, 1.0f)
-        val a = (panelAlpha * 255).toInt().coerceIn(153, 255)
-        themeBgPanel = String.format("#%02X0F172A", a)
-        val bgColor = c(themeBgPanel, "#D90F172A")
+private fun updatePanelAlphaColor(alpha: Float) {
+    panelAlpha = alpha.coerceIn(0.60f, 1.0f)
+    val a = (panelAlpha * 255).toInt().coerceIn(153, 255)
+    themeBgPanel = String.format("#%02X0F172A", a)
+    val bgColor = c(themeBgPanel, "#D90F172A")
 
-        val drawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(bgColor)
-            cornerRadius = dp(18f).toFloat()
-            setStroke(dp(1f), Color.parseColor("#38FFFFFF"))
-        }
-
-        panelRootView?.background = drawable
-        playerRootView?.background = drawable
+    val drawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        setColor(bgColor)
+        cornerRadius = dp(18f).toFloat() // 外层圆角
+        setStroke(dp(1f), Color.parseColor("#38FFFFFF"))
     }
+
+    // 应用到最外层
+    panelRootView?.background = drawable
+    panelRootView?.clipToOutline = true 
+    playerRootView?.background = drawable
+    playerRootView?.clipToOutline = true
+}
 
     private fun buildTitleWithBlueModel(songName: String, model: String): CharSequence {
         val pureName = if (songName.contains(" || ")) songName.substringBefore(" || ").trim() else songName.trim()

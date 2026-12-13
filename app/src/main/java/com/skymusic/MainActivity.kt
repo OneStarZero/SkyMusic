@@ -23,6 +23,12 @@ import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.webkit.*
 import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.skymusic.preview.PreviewBridge
 import org.json.JSONObject
 import java.io.File
@@ -43,7 +49,6 @@ class MainActivity : Activity() {
     private var btnFloatBall: TextView? = null
     private var topBarScroll: HorizontalScrollView? = null
 
-    // 原生 Activity 的权限请求，不再使用 ActivityResultContracts
     private val REQUEST_CODE_PICK_MIDI = 1001
     private val REQUEST_CODE_STORAGE = 1002
 
@@ -51,23 +56,15 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 原生沉浸式
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-        )
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         window.statusBarColor = Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.hide(WindowInsets.Type.statusBars())
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
-        }
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.statusBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
         Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
             try {
@@ -114,10 +111,8 @@ class MainActivity : Activity() {
             addJavascriptInterface(WebAppInterface(), "AndroidBridge")
             loadUrl("file:///android_asset/index.html")
         }
-
         rootLayout.addView(webViewInstance, FrameLayout.LayoutParams(-1, -1))
 
-        // ==================== 原生悬浮工具栏 (极简版) ====================
         val barScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -155,8 +150,7 @@ class MainActivity : Activity() {
                     setStroke(dp(1), safeColor(strokeHex, "#33FFFFFF"))
                 }
                 setOnClickListener { view ->
-                    view.animate()
-                        .scaleX(0.92f).scaleY(0.92f).setDuration(80)
+                    view.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80)
                         .withEndAction {
                             view.animate().scaleX(1f).scaleY(1f)
                                 .setInterpolator(OvershootInterpolator(1.6f)).setDuration(140).start()
@@ -195,14 +189,22 @@ class MainActivity : Activity() {
         barContainer.addView(btnFloatBall)
 
         barScroll.addView(barContainer)
-
-        rootLayout.addView(barScroll, FrameLayout.LayoutParams(-2, -2).apply {
+        
+        val topBarParams = FrameLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.TOP or Gravity.START
-            topMargin = dp(16)
             leftMargin = dp(12)
-        })
+        }
+        rootLayout.addView(barScroll, topBarParams)
 
         setContentView(rootLayout)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            topBarParams.topMargin = systemBars.top + dp(8)
+            barScroll.layoutParams = topBarParams
+            insets
+        }
+
         refreshPermissionIndicators()
         mainHandler.postDelayed({ pushBridgeStateToWeb() }, 100)
 
@@ -240,44 +242,23 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    // ★ 原生 Activity 的权限申请
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_CODE_PICK_MIDI && resultCode == RESULT_OK && data != null) {
-            val midiPath = data.getStringExtra("midiPath")
-            val fileName = data.getStringExtra("fileName")
-            if (midiPath != null && fileName != null) {
-                val safeName = JSONObject.quote(fileName)
-                val safePath = JSONObject.quote(midiPath)
-                webViewInstance?.evaluateJavascript("if (window.onMidiPathReceived) window.onMidiPathReceived($safePath,$safeName);", null)
-            }
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CODE_STORAGE && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            // 获得存储权限
-        }
-    }
-
     private fun requestLegacyStorageIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (!Environment.isExternalStorageManager()) {
                 try { startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) } catch (e: Exception) {}
             }
         } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            val missing = mutableListOf<String>()
-            if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                missing.add(Manifest.permission.READ_EXTERNAL_STORAGE)
-            }
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                missing.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            }
+            val perms = mutableListOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            val missing = perms.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
             if (missing.isNotEmpty()) {
                 requestPermissions(missing.toTypedArray(), REQUEST_CODE_STORAGE)
             }
         }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     private fun hasOverlayPermission(): Boolean {
@@ -339,9 +320,7 @@ class MainActivity : Activity() {
     inner class WebAppInterface {
         @JavascriptInterface
         fun getAppVersion(): String {
-            return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "0.2.2"
-            } catch (_: Exception) { "0.2.2" }
+            return try { packageManager.getPackageInfo(packageName, 0).versionName ?: "0.2.2" } catch (_: Exception) { "0.2.2" }
         }
 
         @JavascriptInterface
@@ -389,14 +368,10 @@ class MainActivity : Activity() {
             return try {
                 val baseDir = File(Environment.getExternalStorageDirectory(), "SkyMusic-OneStar")
                 if (!baseDir.exists()) baseDir.mkdirs()
-
                 SheetImageExporter.export(baseDir, payloadJson) { text, percent ->
                     runOnUiThread {
                         val safeText = JSONObject.quote(text)
-                        webViewInstance?.evaluateJavascript(
-                            "if (window.onSheetImageProgress) window.onSheetImageProgress($safeText, $percent);",
-                            null
-                        )
+                        webViewInstance?.evaluateJavascript("if (window.onSheetImageProgress) window.onSheetImageProgress($safeText, $percent);", null)
                     }
                 }.toString()
             } catch (e: Throwable) {
@@ -430,6 +405,19 @@ class MainActivity : Activity() {
                 if (file.exists() && file.length() > 5 * 1024 * 1024) file.delete()
                 synchronized(this) { file.appendText("$msg\n", Charsets.UTF_8) }
             } catch (_: Exception) {}
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CODE_PICK_MIDI && resultCode == RESULT_OK && data != null) {
+            val midiPath = data.getStringExtra("midiPath")
+            val fileName = data.getStringExtra("fileName")
+            if (midiPath != null && fileName != null) {
+                val safeName = JSONObject.quote(fileName)
+                val safePath = JSONObject.quote(midiPath)
+                webViewInstance?.evaluateJavascript("if (window.onMidiPathReceived) window.onMidiPathReceived($safePath,$safeName);", null)
+            }
         }
     }
 
@@ -470,7 +458,6 @@ class MainActivity : Activity() {
 
             val baseName = if (name.contains(" || ")) name.substringBefore(" || ").trim() else name
             val modelName = if (name.contains(" || ")) name.substringAfter(" || ").trim() else payload.optString("model", "")
-
             val fileName = if (modelName.isNotBlank()) "$baseName-$author ||$modelName.txt" else "$baseName-$author.txt"
             val safeFileName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
 

@@ -26,7 +26,6 @@ internal class FloatingWindowUiBuilder(
     private val captureScrollY: () -> Unit,
     private val onRequestDisallowIntercept: (Boolean) -> Unit
 ) {
-
     private val panelBgRadius = 18f
     private val buttonRadius = 12f
     private val miniBallRadius = 22f
@@ -101,7 +100,7 @@ internal class FloatingWindowUiBuilder(
             setPadding(dp(8f), dp(2f), dp(8f), dp(2f)); setOnClickListener { onRefresh() }
         }
         val btnClose = TextView(context).apply {
-            text = "×"; textSize = 15f; setTextColor(theme.textMainColor)
+            text = "✕"; textSize = 15f; setTextColor(theme.textMainColor)
             setPadding(dp(8f), dp(2f), dp(4f), dp(2f)); setOnClickListener { onClose() }
         }
         topBar.addView(titleText); topBar.addView(btnRefresh); topBar.addView(btnClose)
@@ -240,94 +239,96 @@ internal class FloatingWindowUiBuilder(
     ): PlayerViews {
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = shapeDrawable(theme.bgPanelColor, cornerRadiusDp = panelBgRadius, strokeWidthDp = 1f, strokeColor = Color.parseColor("#38FFFFFF"))
-            clipToOutline = true; setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+            background = theme.bgPanelColor.let { GradientDrawable().apply { setColor(it); cornerRadius = dp(18f).toFloat() } }
+            clipToOutline = true
+            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
             layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
 
-        layout.addView(marqueeText(buildTitleWithBlueModel(theme.songName, theme.model), theme.textMainColor, 13.5f, bold = true))
-        layout.addView(marqueeText(theme.infoLine, theme.textSoftColor, 10.5f, pad = intArrayOf(0, dp(2f), 0, dp(2f))))
-
-        val statusRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(1f), 0, dp(1f)) }
-        val tvStatus = marqueeText("", theme.accentColor, 11f, lp = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6f) })
-        val tvNoteProgress = TextView(context).apply {
-            setTextColor(theme.textMainColor); textSize = 11f; setTypeface(null, Typeface.BOLD); setSingleLine(true)
-            setPadding(dp(6f), dp(1f), dp(6f), dp(1f)); background = shapeDrawable(Color.parseColor("#2A38BDF8"), cornerRadiusDp = 6f)
-            setOnClickListener {
-                it.animate().scaleX(0.92f).scaleY(0.92f).setDuration(70).withEndAction {
-                    it.animate().scaleX(1f).scaleY(1f).setDuration(110).start(); onJumpClick()
-                }.start()
-            }
+        // 顶部标题栏
+        layout.addView(marqueeText(buildTitleWithBlueModel(theme.songName, theme.model), theme.textMainColor, 14f, bold = true, pad = intArrayOf(0, dp(2f), 0, dp(2f))))
+        
+        val infoRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(4f)) }
+        infoRow.addView(marqueeText(theme.infoLine, theme.textSoftColor, 10.5f, lp = LinearLayout.LayoutParams(0, -2, 1f)))
+        
+        // 快捷跳转按钮
+        val btnJump = TextView(context).apply {
+            text = "↴"
+            setTextColor(theme.accentColor)
+            textSize = 14f
+            setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
+            background = shapeDrawable(theme.bgPanelColor, cornerRadiusDp = 6f)
+            setOnClickListener { onJumpClick() }
         }
-        statusRow.addView(tvStatus); statusRow.addView(tvNoteProgress); layout.addView(statusRow)
+        infoRow.addView(btnJump)
+        layout.addView(infoRow)
 
-        val progressRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(1f), 0, dp(1f)) }
+        // 进度条与时间
+        val progressBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2f), 0, dp(4f)) }
         val seekBar = SeekBar(context).apply {
             max = if (theme.totalDurationMs > 0L) theme.totalDurationMs.toInt().coerceAtLeast(1) else 100
-            layoutParams = LinearLayout.LayoutParams(0, dp(22f), 1f).apply { rightMargin = dp(6f) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(20f))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) { onSeekChanged(p.toFloat(), fromUser) }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
                 override fun onStopTrackingTouch(sb: SeekBar?) { onSeekStop() }
             })
         }
-        val tvTimeProgress = TextView(context).apply {
-            text = "0:00/${theme.durationText}"; setTextColor(theme.textSoftColor); textSize = 10f; setSingleLine(true)
+        progressBox.addView(seekBar)
+        
+        val timeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val tvTimeProgress = TextView(context).apply { text = "0:00 / ${theme.durationText}"; setTextColor(theme.textSoftColor); textSize = 10f; setSingleLine(true) }
+        val tvNoteProgress = TextView(context).apply {
+            setTextColor(theme.accentColor); textSize = 11f; setTypeface(null, Typeface.BOLD)
+            text = "0 音符"
+            setOnClickListener { onJumpClick() }
         }
-        progressRow.addView(seekBar); progressRow.addView(tvTimeProgress); layout.addView(progressRow)
+        timeRow.addView(tvTimeProgress, LinearLayout.LayoutParams(0, -2, 1f))
+        timeRow.addView(tvNoteProgress)
+        progressBox.addView(timeRow)
+        layout.addView(progressBox)
 
+        // 底部控制舱
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, dp(34f)).apply { topMargin = dp(2f) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(36f)).apply { topMargin = dp(4f) }
         }
 
+        // 播放键
         val btnPlayPause = Button(context).apply {
-            text = "▶"; textSize = 13f; setTextColor(Color.WHITE); background = theme.playBg
-            setOnClickListener {
-                it.animate().scaleX(0.9f).scaleY(0.9f).setDuration(70).withEndAction {
-                    it.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(1.6f)).setDuration(120).start()
-                }.start()
-                onTogglePlay()
-            }
-            layoutParams = LinearLayout.LayoutParams(0, -1, 0.9f)
+            text = "▶"; textSize = 14f; setTextColor(Color.WHITE); background = theme.playBg
+            setOnClickListener { onTogglePlay() }
+            layoutParams = LinearLayout.LayoutParams(0, -1, 0.8f)
         }
         row.addView(btnPlayPause)
 
+        // 速度胶囊
         fun speedStepBtn(symbol: String, delta: Float): TextView = TextView(context).apply {
-            text = symbol; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#E2E8F0")); gravity = Gravity.CENTER
-            background = shapeDrawable(Color.parseColor("#2E38BDF8"), cornerRadiusDp = 6f, strokeWidthDp = 1f, strokeColor = Color.parseColor("#447DD3FC"))
-            setOnClickListener { v ->
-                v.animate().scaleX(0.86f).scaleY(0.86f).setDuration(65).withEndAction {
-                    v.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(1.6f)).setDuration(110).start()
-                }.start()
-                onSpeedStep(delta)
-            }
+            text = symbol; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(theme.textMainColor); gravity = Gravity.CENTER
+            setOnClickListener { onSpeedStep(delta) }
         }
-
-        val speed = LinearLayout(context).apply {
+        val speedBox = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3f), dp(1f), dp(3f), dp(1f))
-            background = shapeDrawable(Color.parseColor("#55090D16"), cornerRadiusDp = 10f, strokeWidthDp = 1f, strokeColor = Color.parseColor("#2BFFFFFF"))
-            layoutParams = LinearLayout.LayoutParams(0, -1, 1.75f).apply { leftMargin = dp(8f); rightMargin = dp(8f) }
+            background = shapeDrawable(Color.parseColor("#55090D16"), cornerRadiusDp = 12f, strokeWidthDp = 1f, strokeColor = Color.parseColor("#2BFFFFFF"))
+            layoutParams = LinearLayout.LayoutParams(0, -1, 1.8f).apply { leftMargin = dp(8f); rightMargin = dp(8f) }
         }
-        val tvSpeed = marqueeText(theme.speedText, theme.accentColor, 12f, true, Gravity.CENTER, pad = intArrayOf(dp(2f), 0, dp(2f), 0))
-        speed.addView(speedStepBtn("−", -0.1f), LinearLayout.LayoutParams(dp(28f), -1))
-        speed.addView(tvSpeed, LinearLayout.LayoutParams(0, -2, 1f))
-        speed.addView(speedStepBtn("+", 0.1f), LinearLayout.LayoutParams(dp(28f), -1))
-        row.addView(speed)
+        val tvSpeed = marqueeText(theme.speedText, theme.accentColor, 12f, true, Gravity.CENTER)
+        speedBox.addView(speedStepBtn("−", -0.1f), LinearLayout.LayoutParams(dp(32f), -1))
+        speedBox.addView(tvSpeed, LinearLayout.LayoutParams(0, -2, 1f))
+        speedBox.addView(speedStepBtn("+", 0.1f), LinearLayout.LayoutParams(dp(32f), -1))
+        row.addView(speedBox)
 
-        row.addView(Button(context).apply {
-            text = "×"; textSize = 16f; setTextColor(Color.WHITE); background = theme.pauseBg
-            setOnClickListener {
-                it.animate().scaleX(0.9f).scaleY(0.9f).setDuration(70).withEndAction {
-                    it.animate().scaleX(1f).scaleY(1f).setDuration(120).start(); onClosePlayer()
-                }.start()
-            }
-            layoutParams = LinearLayout.LayoutParams(0, -1, 0.6f)
-        })
+        // 关闭键
+        val btnClose = TextView(context).apply {
+            text = "×"; textSize = 18f; setTextColor(theme.textMainColor); gravity = Gravity.CENTER
+            setOnClickListener { onClosePlayer() }
+            layoutParams = LinearLayout.LayoutParams(dp(32f), -1)
+            background = shapeDrawable(Color.parseColor("#22FFFFFF"), cornerRadiusDp = 12f)
+        }
+        row.addView(btnClose)
+        
         layout.addView(row)
-
         playAppearAnimation(layout)
-        return PlayerViews(layout, tvStatus, tvNoteProgress, tvTimeProgress, seekBar, btnPlayPause, tvSpeed)
+        return PlayerViews(layout, tvStatus = TextView(context), tvNoteProgress, tvTimeProgress, seekBar, btnPlayPause, tvSpeed)
     }
 }

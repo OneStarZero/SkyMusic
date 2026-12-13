@@ -46,5 +46,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.appcompat:appcompat:1.6.1")
+    implementation("androidx.core:core-ktx:1.12.0")
     // AndroidX 依赖已全部移除，仅保留原生环境
 }
