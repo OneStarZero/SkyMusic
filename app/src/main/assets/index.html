@@ -6,13 +6,8 @@
     <meta name="theme-color" content="#0B1120">
     <title>SkyMusic</title>
     
-    <link rel="stylesheet" href="./css/base.css">
-    <link rel="stylesheet" href="./css/buttons.css">
-    <link rel="stylesheet" href="./css/components.css">
-    <link rel="stylesheet" href="./css/preview.css">
-    <link rel="stylesheet" href="./css/settings.css">
-    <link rel="stylesheet" href="./css/animations.css">
-    <link rel="stylesheet" href="./css/loading.css">
+    <!-- ★ 引用合并压缩后的唯一 CSS 文件 -->
+    <link rel="stylesheet" href="./css/bundle.min.css">
 </head>
 <body>
 
@@ -37,7 +32,7 @@
 <div class="content-wrapper">
     <div id="toast-container"></div>
 
-    <!-- ★ 右上方固定按钮组：刷新 + 设置 (修复尺寸挤压与重叠) -->
+    <!-- 右上角悬浮按钮组 -->
     <div id="top-right-actions" style="position: fixed; top: 16px; right: 16px; z-index: 9999; display: flex; gap: 10px; align-items: center;">
         <button id="btn-toolbar-refresh" class="circle-btn" style="flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 20px; border: 1px solid rgba(253,224,71,0.3); background: rgba(253,224,71,0.1); color: #FDE047;" title="刷新背景">↻</button>
         <button id="btn-settings" class="circle-btn" style="flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 20px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: #CBD5E1;">⚙</button>
@@ -206,6 +201,7 @@
   </div>
 </div>
 
+<!-- 第三方库保留 -->
 <script type="importmap">
 {
   "imports": {
@@ -214,11 +210,13 @@
 }
 </script>
 
-<!-- 页面基础逻辑分离 -->
-<script src="./js/index-logic.js"></script>
+<!-- ★ 引用整合后的唯一核心业务 JS 文件 (esbuild 输出) -->
+<script type="module" src="./js/bundle.min.js"></script>
 
-<!-- 业务模块 -->
-<script type="module" src="./js/main.js"></script>
-<script type="module" src="./js/app-ui.js"></script>
+<!-- ★ 引用未被合并的独立小模块 -->
+<script src="./js/index-logic.min.js"></script>
+<script type="module" src="./js/app-ui.min.js"></script>
+<script src="./js/update-checker.js"></script>
+
 </body>
 </html>

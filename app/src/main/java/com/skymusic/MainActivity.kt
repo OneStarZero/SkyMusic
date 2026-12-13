@@ -2,6 +2,7 @@ package com.skymusic
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -17,16 +18,11 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.webkit.*
 import android.widget.*
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.skymusic.preview.PreviewBridge
 import org.json.JSONObject
 import java.io.File
@@ -36,44 +32,43 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
     private var webViewInstance: WebView? = null
     private var density = 1f
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    // ★ 原生 Toolbar 控件
     private var btnOverlay: TextView? = null
     private var btnAccessibility: TextView? = null
     private var btnRefreshBg: TextView? = null
     private var btnFloatBall: TextView? = null
     private var topBarScroll: HorizontalScrollView? = null
 
-    private val midiPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK && result.data != null) {
-            val midiPath = result.data?.getStringExtra("midiPath")
-            val fileName = result.data?.getStringExtra("fileName")
-            if (midiPath != null && fileName != null) {
-                val safeName = JSONObject.quote(fileName)
-                val safePath = JSONObject.quote(midiPath)
-                webViewInstance?.evaluateJavascript("if (window.onMidiPathReceived) window.onMidiPathReceived($safePath,$safeName);", null)
-            }
-        }
-    }
-
-    private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+    // 原生 Activity 的权限请求，不再使用 ActivityResultContracts
+    private val REQUEST_CODE_PICK_MIDI = 1001
+    private val REQUEST_CODE_STORAGE = 1002
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 开启沉浸式全屏
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        // 原生沉浸式
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         window.statusBarColor = Color.TRANSPARENT
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.hide(WindowInsetsCompat.Type.statusBars())
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.hide(WindowInsets.Type.statusBars())
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+        }
 
-        // 全局崩溃拦截
         Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
             try {
                 val sw = StringWriter()
@@ -110,21 +105,19 @@ class MainActivity : AppCompatActivity() {
                 }
                 cacheMode = WebSettings.LOAD_NO_CACHE
             }
-
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     pushBridgeStateToWeb()
                 }
             }
-
             addJavascriptInterface(WebAppInterface(), "AndroidBridge")
             loadUrl("file:///android_asset/index.html")
         }
 
         rootLayout.addView(webViewInstance, FrameLayout.LayoutParams(-1, -1))
 
-        // ==================== 原生悬浮工具栏 (移至左上角) ====================
+        // ==================== 原生悬浮工具栏 (极简版) ====================
         val barScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -135,31 +128,31 @@ class MainActivity : AppCompatActivity() {
         val barContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(5), dp(6), dp(5))
+            setPadding(dp(5), dp(4), dp(5), dp(4))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                setColor(Color.parseColor("#990B1120"))
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), Color.parseColor("#33FFFFFF"))
+                setColor(Color.parseColor("#CC0B1120"))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.parseColor("#33FFFFFF"))
             }
         }
 
         fun createActionBtn(label: String, strokeHex: String = "#33FFFFFF", onClick: () -> Unit): TextView {
             return TextView(this).apply {
                 text = label
-                textSize = 11.5f
+                textSize = 11f
                 setTextColor(Color.parseColor("#F8FAFC"))
                 gravity = Gravity.CENTER
                 setSingleLine(true)
                 ellipsize = TextUtils.TruncateAt.MARQUEE
                 marqueeRepeatLimit = -1
                 isSelected = true
-                setPadding(dp(9), dp(5), dp(9), dp(5))
+                setPadding(dp(8), dp(4), dp(8), dp(4))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     setColor(Color.parseColor("#551E293B"))
                     cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1).coerceAtLeast(1), safeColor(strokeHex, "#33FFFFFF"))
+                    setStroke(dp(1), safeColor(strokeHex, "#33FFFFFF"))
                 }
                 setOnClickListener { view ->
                     view.animate()
@@ -173,26 +166,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnOverlay = createActionBtn("开启悬浮窗") { openOverlayPermissionSettings() }
-        btnAccessibility = createActionBtn("无障碍权限") {
+        btnOverlay = createActionBtn("悬浮窗") { openOverlayPermissionSettings() }
+        btnAccessibility = createActionBtn("无障碍") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         btnRefreshBg = createActionBtn("刷新背景") {
             webViewInstance?.evaluateJavascript("if (window.refreshRandomBackground) window.refreshRandomBackground();", null)
-            Toast.makeText(this, "✨ 正在刷新星空背景", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "刷新中", Toast.LENGTH_SHORT).show()
         }
-        btnFloatBall = createActionBtn("开启悬浮球", accent) {
+        btnFloatBall = createActionBtn("悬浮球", accent) {
             if (!hasOverlayPermission()) {
-                Toast.makeText(this, "请先开启悬浮窗权限", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "先开权限", Toast.LENGTH_SHORT).show()
                 openOverlayPermissionSettings()
             } else {
                 startFloatingServiceSafe()
-                Toast.makeText(this, "🚀 悬浮球已启动", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "已启动", Toast.LENGTH_SHORT).show()
                 pushBridgeStateToWeb()
             }
         }
 
-        val gap = dp(5)
+        val gap = dp(4)
         barContainer.addView(btnOverlay)
         barContainer.addView(Space(this).apply { layoutParams = LinearLayout.LayoutParams(gap, 1) })
         barContainer.addView(btnAccessibility)
@@ -202,24 +195,15 @@ class MainActivity : AppCompatActivity() {
         barContainer.addView(btnFloatBall)
 
         barScroll.addView(barContainer)
-        
-        // ★ 关键修改：Gravity.TOP or Gravity.START（靠左上），并留出 margin
+
         rootLayout.addView(barScroll, FrameLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.TOP or Gravity.START
-            topMargin = dp(40) // 避开状态栏
-            leftMargin = dp(16) // 左侧间距
+            topMargin = dp(16)
+            leftMargin = dp(12)
         })
-
-        // 避免被导航栏或状态栏遮挡
-        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(0, systemBars.top, 0, systemBars.bottom)
-            insets
-        }
 
         setContentView(rootLayout)
         refreshPermissionIndicators()
-        
         mainHandler.postDelayed({ pushBridgeStateToWeb() }, 100)
 
         PreviewBridge.setOnStateChange { state, progressMs, totalMs ->
@@ -242,8 +226,6 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshPermissionIndicators()
         pushBridgeStateToWeb()
-        mainHandler.postDelayed({ pushBridgeStateToWeb() }, 300)
-        mainHandler.postDelayed({ pushBridgeStateToWeb() }, 1000)
     }
 
     override fun onDestroy() {
@@ -258,16 +240,43 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    // ★ 原生 Activity 的权限申请
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CODE_PICK_MIDI && resultCode == RESULT_OK && data != null) {
+            val midiPath = data.getStringExtra("midiPath")
+            val fileName = data.getStringExtra("fileName")
+            if (midiPath != null && fileName != null) {
+                val safeName = JSONObject.quote(fileName)
+                val safePath = JSONObject.quote(midiPath)
+                webViewInstance?.evaluateJavascript("if (window.onMidiPathReceived) window.onMidiPathReceived($safePath,$safeName);", null)
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CODE_STORAGE && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            // 获得存储权限
+        }
+    }
+
     private fun requestLegacyStorageIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (!Environment.isExternalStorageManager()) {
                 try { startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) } catch (e: Exception) {}
             }
         } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            val perms = mutableListOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            val missing = perms.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-            if (missing.isNotEmpty()) storagePermissionLauncher.launch(missing.toTypedArray())
+            val missing = mutableListOf<String>()
+            if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+            if (missing.isNotEmpty()) {
+                requestPermissions(missing.toTypedArray(), REQUEST_CODE_STORAGE)
+            }
         }
     }
 
@@ -294,10 +303,10 @@ class MainActivity : AppCompatActivity() {
         val hasOverlay = hasOverlayPermission()
         val hasA11y = SkyAccessibilityService.instance != null
 
-        btnOverlay?.text = if (hasOverlay) "悬浮窗√" else "开启悬浮窗"
+        btnOverlay?.text = if (hasOverlay) "悬浮窗√" else "悬浮窗"
         btnOverlay?.setTextColor(if (hasOverlay) Color.parseColor("#86EFAC") else Color.parseColor("#F8FAFC"))
 
-        btnAccessibility?.text = if (hasA11y) "无障碍√" else "无障碍权限"
+        btnAccessibility?.text = if (hasA11y) "无障碍√" else "无障碍"
         btnAccessibility?.setTextColor(if (hasA11y) Color.parseColor("#86EFAC") else Color.parseColor("#F8FAFC"))
     }
 
@@ -324,19 +333,14 @@ class MainActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * density).toInt()
 
     private fun safeColor(hex: String, fallback: String): Int {
-        return try {
-            Color.parseColor(hex)
-        } catch (_: Exception) {
-            Color.parseColor(fallback)
-        }
+        return try { Color.parseColor(hex) } catch (_: Exception) { Color.parseColor(fallback) }
     }
 
     inner class WebAppInterface {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                val pInfo = packageManager.getPackageInfo(packageName, 0)
-                pInfo.versionName ?: "0.2.2"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "0.2.2"
             } catch (_: Exception) { "0.2.2" }
         }
 
@@ -348,7 +352,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun openMidiPicker() = runOnUiThread { 
-            try { midiPickerLauncher.launch(Intent(this@MainActivity, MidiPickerActivity::class.java)) } catch (e: Exception) {} 
+            try { startActivityForResult(Intent(this@MainActivity, MidiPickerActivity::class.java), REQUEST_CODE_PICK_MIDI) } catch (e: Exception) {} 
         }
 
         @JavascriptInterface
@@ -359,15 +363,15 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun startFloatingWindow() = runOnUiThread {
             if (!hasOverlayPermission()) {
-                Toast.makeText(this@MainActivity, "请先开启悬浮窗权限", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "先开权限", Toast.LENGTH_SHORT).show()
                 openOverlayPermissionSettings()
             } else {
                 try {
                     startFloatingServiceSafe()
-                    Toast.makeText(this@MainActivity, "√ 悬浮球已启动", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "已启动", Toast.LENGTH_SHORT).show()
                     pushBridgeStateToWeb()
                 } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "启动失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "失败: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -449,9 +453,9 @@ class MainActivity : AppCompatActivity() {
                 putExtra("song_bpm", payload.optString("bpm", "0"))
             }
             startFloatingServiceSafe(intent)
-            Toast.makeText(this, "√ 已发送至悬浮窗", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "已发送", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "× 发送失败: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -471,9 +475,9 @@ class MainActivity : AppCompatActivity() {
             val safeFileName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
 
             File(folder, safeFileName).writeText(fullJson, Charsets.UTF_8)
-            Toast.makeText(this, "√ 已保存", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "已保存", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "× 保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 }

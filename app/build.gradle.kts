@@ -23,30 +23,32 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-
+    
     buildTypes {
         release {
-            // ★ R8 代码混淆与资源压缩
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 签名由 GitHub Actions 动态注入，不在这里写 signingConfig
+            // 仅保留常用语言
+            resourceConfigurations += listOf("zh", "en")
         }
     }
-
-    // ★ 剔除打包时的冗余 META-INF 文件，减小体积
-    packaging {
-        resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    // 剔除除了 arm64 之外的架构
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = false
         }
     }
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.12.0")
-    implementation("androidx.appcompat:appcompat:1.6.1")
-    implementation("com.google.android.material:material:1.11.0")
+    // 把原本不需要的依赖全部删掉
+    // implementation("androidx.appcompat:appcompat:1.x.x")
+    // implementation("androidx.core:core-ktx:1.x.x")
 }
