@@ -201,3 +201,11 @@ export function initRandomBackground() {
         animationId = requestAnimationFrame(draw);
     };
 }
+window.refreshRandomBackground = function() {
+    if (typeof generateRandomTheme === 'function') theme = generateRandomTheme();
+    if (typeof init === 'function') init();
+    if (typeof draw === 'function') {
+        if (animationId) cancelAnimationFrame(animationId);
+        animationId = requestAnimationFrame(draw);
+    }
+};

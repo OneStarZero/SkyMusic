@@ -88,3 +88,45 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+
+/* 安全区：监听原生状态同步（若 app-ui 使用了自定义事件） */
+(function(){
+    const orig = window.onNativeStateSync;
+    window.onNativeStateSync = function(state){
+        try {
+            if (typeof orig === 'function') orig(state);
+        } catch(_) {}
+        try {
+            const raw = typeof state === 'string' ? JSON.parse(state) : state;
+            if (raw && raw.safeTop !== undefined && window.setSafeAreaFromNative) {
+                window.setSafeAreaFromNative(raw.safeTop||0, raw.safeBottom||0, raw.safeLeft||0, raw.safeRight||0);
+            }
+        } catch(_) {}
+    };
+})();
+
+/* ===== App 端更新检测：优先原生桥接，避免 file:// CORS ===== */
+(function(){
+    window.onUpdateChecked = window.onUpdateChecked || function(cb, payload){
+        try {
+            const data = JSON.parse(payload);
+            if (window.__updateCheckResolvers && window.__updateCheckResolvers[cb]) {
+                window.__updateCheckResolvers[cb](data);
+                delete window.__updateCheckResolvers[cb];
+            }
+        } catch(_) {}
+    };
+    window.__updateCheckResolvers = window.__updateCheckResolvers || {};
+    window.nativeCheckUpdate = function(url){
+        return new Promise((resolve) => {
+            if (!(window.AndroidBridge && window.AndroidBridge.checkUpdate)) {
+                resolve({ ok:false, code:-1, error:"no bridge" });
+                return;
+            }
+            const cb = "cb_" + Date.now() + "_" + Math.floor(Math.random()*10000);
+            window.__updateCheckResolvers[cb] = resolve;
+            try { window.AndroidBridge.checkUpdate(url || "", cb); }
+            catch(e){ resolve({ ok:false, code:-1, error:String(e) }); }
+        });
+    };
+})();

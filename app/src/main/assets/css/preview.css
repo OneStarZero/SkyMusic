@@ -26,3 +26,56 @@
 .res-label { font-size: 0.8rem; color: var(--text-soft); margin-bottom: 6px; }
 .res-value { font-size: 1.2rem; font-weight: 800; color: #fff; }
 .result-details { margin-bottom: 20px; }
+
+/* ==================== 长图预览/导出弹窗安全区 ==================== */
+.smsi-root, .smsi-container, .smsi-modal, .smsi-preview,
+.sheet-image-root, .sheet-image-preview, .long-image-root {
+    padding-top: var(--safe-top);
+    padding-bottom: var(--safe-bottom);
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
+    box-sizing: border-box;
+}
+
+/* 顶部操作栏 */
+.smsi-topbar, .smsi-toolbar, .smsi-header, .preview-header {
+    padding-top: calc(8px + var(--safe-top));
+    padding-left: calc(12px + var(--safe-left));
+    padding-right: calc(12px + var(--safe-right));
+    box-sizing: border-box;
+}
+
+/* 画布/预览区 */
+.smsi-canvas-wrap, .smsi-pages, .preview-stage {
+    margin-left: var(--safe-left);
+    margin-right: var(--safe-right);
+    box-sizing: border-box;
+}
+
+/* 底部控制区：滑条 + 按钮栏 */
+.smsi-bottom, .smsi-controls, .smsi-sliders, .preview-controls {
+    padding-bottom: calc(10px + var(--safe-bottom));
+    padding-left: calc(12px + var(--safe-left));
+    padding-right: calc(12px + var(--safe-right));
+    box-sizing: border-box;
+}
+
+/* 右上角全屏/选择等悬浮按钮 */
+.smsi-pick, .smsi-fullscreen, .smsi-float-btn {
+    top: calc(12px + var(--safe-top));
+    right: calc(12px + var(--safe-right));
+}
+
+/* 百分比角标 */
+.smsi-percent, .smsi-badge {
+    top: calc(12px + var(--safe-top));
+    left: calc(12px + var(--safe-left));
+}
+
+/* 翻页栏 */
+.smsi-pager, .smsi-pagination {
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
+    padding-bottom: var(--safe-bottom);
+    box-sizing: border-box;
+}

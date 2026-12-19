@@ -39,13 +39,14 @@
     <div id="toast-container"></div>
 
     <!-- 右上角悬浮按钮组 -->
-    <div id="top-right-actions" style="position: fixed; top: 16px; right: 16px; z-index: 9999; display: flex; gap: 10px; align-items: center;">
-        <button id="btn-toolbar-refresh" class="circle-btn" style="flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 20px; border: 1px solid rgba(253,224,71,0.3); background: rgba(253,224,71,0.1); color: #FDE047;" title="刷新背景">↻</button>
-        <button id="btn-settings" class="circle-btn" style="flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 20px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: #CBD5E1;">⚙</button>
-    </div>
+    <div id="top-right-actions">
+        <button id="btn-settings" class="circle-btn btn-settings-custom">⚙</button>
+    
+    <button id="btn-toolbar-refresh" class="circle-btn" title="刷新背景">↻</button>
+</div>
 
     <!-- 主页面大标题 -->
-    <header class="app-header" id="main-app-header" style="margin-top: 40px;">
+    <header class="app-header" id="main-app-header">
         <h1>光遇 MIDI <span>✦OneStar</span></h1>
         <p class="subtitle">愿星光指引你，SkyMusic <span id="app-version-subtitle">v...</span></p>
     </header>
@@ -153,6 +154,14 @@
         <div class="settings-title">系统设置</div>
     </div>
     <div class="settings-content">
+<div class="settings-section-title">显示与安全区</div>
+        <div class="setting-item" id="safe-area-entry" onclick="openSafeAreaPage()">
+            <div class="setting-item-left">
+                <div class="setting-icon">⌘</div>
+                <div class="setting-text">安全区调节<small>上下左右边距，全部 UI 自动避让</small></div>
+            </div>
+            <div class="setting-action">调节 ›</div>
+        </div>
         <div class="settings-section-title native-only">权限管理</div>
         <div class="setting-item native-only" id="set-overlay">
             <div class="setting-item-left">
@@ -216,9 +225,35 @@
 }
 </script>
 
-<script src="./js/index-logic.min.js"></script>
-<script type="module" src="./js/main.min.js"></script>
-<script type="module" src="./js/app-ui.min.js"></script>
+<script src="./js/index-logic.js"></script>
+<script type="module" src="./js/main.js"></script>
+<script type="module" src="./js/app-ui.js"></script>
 
+<script type="module" src="./js/bg.js"></script>
+
+<div id="safe-visual-overlay" class="safe-visual-overlay" aria-hidden="true">
+    <div class="safe-visual-box"></div>
+    <div class="safe-visual-tag top" id="safeVisTop">上 0dp</div>
+    <div class="safe-visual-tag bottom" id="safeVisBottom">下 0dp</div>
+    <div class="safe-visual-tag left" id="safeVisLeft">左 0dp</div>
+    <div class="safe-visual-tag right" id="safeVisRight">右 0dp</div>
+</div>
+
+<div id="safe-area-page" class="safe-page" aria-hidden="true">
+    <div class="safe-page-header">
+        <div class="safe-page-close" onclick="closeSafeAreaPage()">×</div>
+        <div class="safe-page-title">安全区调节</div>
+        <div class="safe-page-reset" onclick="resetSafeArea()">重置</div>
+    </div>
+    <div class="safe-page-body">
+        <div class="safe-row"><label>上边距</label><input type="range" id="safeTopSlider" min="0" max="120" step="1" value="0"><span id="safeTopVal">0dp</span></div>
+        <div class="safe-row"><label>下边距</label><input type="range" id="safeBottomSlider" min="0" max="120" step="1" value="0"><span id="safeBottomVal">0dp</span></div>
+        <div class="safe-row"><label>左边距</label><input type="range" id="safeLeftSlider" min="0" max="120" step="1" value="0"><span id="safeLeftVal">0dp</span></div>
+        <div class="safe-row"><label>右边距</label><input type="range" id="safeRightSlider" min="0" max="120" step="1" value="0"><span id="safeRightVal">0dp</span></div>
+    </div>
+</div>
+
+<script type="module" src="./js/safe-area.js"></script>
+<script type="module" src="./js/update-checker.js"></script>
 </body>
 </html>

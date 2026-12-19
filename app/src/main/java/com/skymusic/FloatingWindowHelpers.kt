@@ -1,4 +1,9 @@
+@file:Suppress("DEPRECATION", "UNUSED_PARAMETER", "UNUSED_VARIABLE", "UNUSED_EXPRESSION")
 package com.skymusic
+
+
+
+
 
 import java.io.File
 import java.util.Locale
@@ -44,6 +49,43 @@ internal object FloatingWindowHelpers {
             text = file.readText(Charsets.UTF_16LE)
         }
         return text.replace("\u0000", "").replace("\uFEFF", "")
+    }
+
+    /** 只读文件前 N 字节，避免大文件全量读入内存 */
+    fun readHeadText(file: File, maxBytes: Int = 2048): String {
+        return try {
+            file.inputStream().use { ins ->
+                val buf = ByteArray(maxBytes)
+                val n = ins.read(buf)
+                if (n <= 0) return ""
+                String(buf, 0, n, Charsets.UTF_8)
+            }
+        } catch (_: Exception) { "" }
+    }
+
+    /** 从文件头部 3KB 抽取元数据，无需全量解析 */
+    fun readLocalFileMeta(file: File): List<String> {
+        return try {
+            val head = readHeadText(file, 2048)
+            var name = Regex("\"name\"\\s*:\\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1)
+                ?: file.nameWithoutExtension.substringBefore("-")
+            var author = Regex("\"author\"\\s*:\\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1)
+                ?: file.nameWithoutExtension.substringAfter("-", "未知作者")
+            val bpm = Regex("\"bpm\"\\s*:\\s*(\\d+)").find(head)?.groupValues?.getOrNull(1) ?: "0"
+            var model = Regex("\"model\"\\s*:\\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1) ?: ""
+            if (model.isBlank() && name.contains(" || ")) model = name.substringAfter(" || ")
+            val notesCount = Regex("\"totalNotes\"\\s*:\\s*(\\d+)").find(head)?.groupValues?.getOrNull(1) ?: "…"
+            val durationSec = Regex("\"durationSec\"\\s*:\\s*([\\d.]+)").find(head)?.groupValues?.getOrNull(1)
+            val duration = if (durationSec != null) {
+                val sec = durationSec.toDoubleOrNull()?.toLong() ?: 0L
+                formatDurationMs(sec * 1000)
+            } else "…"
+            if (author.isBlank()) author = "未知作者"
+            if (name.isBlank()) name = file.nameWithoutExtension
+            listOf(name, author, duration, notesCount, "", bpm, model)
+        } catch (_: Exception) {
+            listOf(file.nameWithoutExtension, "未知作者", "…", "…", "", "0", "")
+        }
     }
 
     fun readLocalFileInfo(file: File): List<String> {

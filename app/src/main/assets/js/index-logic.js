@@ -12,11 +12,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (target === 'all' || target === 'header') {
             if (mainHeader) mainHeader.style.display = show ? 'block' : 'none';
         }
+        // ★ 原生桥接统一在这里
+        if (window.AndroidBridge && window.AndroidBridge.setTopBarVisible) {
+            window.AndroidBridge.setTopBarVisible(show && (target === 'all' || target === 'actions'));
+        }
     };
 
     // 初始化：确保默认全部显示
     window.toggleToolbarUI(true);
-        if(window.AndroidBridge && window.AndroidBridge.setTopBarVisible) window.AndroidBridge.setTopBarVisible(true);
 
     // 浏览器环境隐藏原生专属按钮
     if (!isApp) {
@@ -33,9 +36,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const settingsPage = document.getElementById('settings-page');
     
     document.getElementById('btn-settings')?.addEventListener('click', () => {
-        // ★ 修改：打开设置页时，只隐藏右上角按钮，保留主标题
+        // 打开设置页时，只隐藏右上角按钮，保留主标题
         window.toggleToolbarUI(false, 'actions');
-        if(window.AndroidBridge && window.AndroidBridge.setTopBarVisible) window.AndroidBridge.setTopBarVisible(false);
         settingsPage.style.display = 'flex';
         void settingsPage.offsetWidth;
         settingsPage.classList.add('show');
@@ -44,9 +46,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-close-settings')?.addEventListener('click', () => {
         // 关闭时全部恢复
         window.toggleToolbarUI(true);
-        if(window.AndroidBridge && window.AndroidBridge.setTopBarVisible) window.AndroidBridge.setTopBarVisible(true);
         settingsPage.classList.remove('show');
-        setTimeout(() => { settingsPage.style.display = 'none'; }, 450);
+        setTimeout(() => { settingsPage.style.display = 'none'; }, 300);
     });
 
     // ==================== 其他逻辑 ====================
@@ -80,7 +81,6 @@ document.addEventListener('DOMContentLoaded', () => {
         // 只有在完全空闲的主界面下，才强制恢复 UI
         if (!isSettingsOpen && !isPreviewOpen) {
             window.toggleToolbarUI(true);
-        if(window.AndroidBridge && window.AndroidBridge.setTopBarVisible) window.AndroidBridge.setTopBarVisible(true);
         }
     };
 });

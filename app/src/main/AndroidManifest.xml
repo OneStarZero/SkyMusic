@@ -12,11 +12,13 @@
     <!-- Android 14+ 专属前台服务权限 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+        <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/app_icon"
         android:label="SkyMusic"
-        android:theme="@android:style/Theme.Material.NoActionBar"> <!-- ★ 替换为原生主题 -->
+        android:theme="@style/AppTheme"> <!-- ★ 替换为原生主题 -->
 
         <activity
             android:name=".MainActivity"

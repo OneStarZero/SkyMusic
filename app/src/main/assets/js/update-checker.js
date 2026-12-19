@@ -32,7 +32,7 @@ function openExternalLink(url) {
     if (window.AndroidBridge && typeof window.AndroidBridge.openExternalUrl === 'function') {
         window.AndroidBridge.openExternalUrl(url);
     } else {
-        window.open(url, '_blank');
+        window.open(url, '_blank') || (location.href = url);
     }
 }
 
@@ -73,3 +73,28 @@ export async function checkForUpdates(onStatusChange) {
         if (typeof onStatusChange === 'function') onStatusChange("点击检测");
     }
 }
+/* ===== App 端更新检测：优先原生桥接，避免 file:// CORS ===== */
+(function(){
+    window.onUpdateChecked = window.onUpdateChecked || function(cb, payload){
+        try {
+            const data = JSON.parse(payload);
+            if (window.__updateCheckResolvers && window.__updateCheckResolvers[cb]) {
+                window.__updateCheckResolvers[cb](data);
+                delete window.__updateCheckResolvers[cb];
+            }
+        } catch(_) {}
+    };
+    window.__updateCheckResolvers = window.__updateCheckResolvers || {};
+    window.nativeCheckUpdate = function(url){
+        return new Promise((resolve) => {
+            if (!(window.AndroidBridge && window.AndroidBridge.checkUpdate)) {
+                resolve({ ok:false, code:-1, error:"no bridge" });
+                return;
+            }
+            const cb = "cb_" + Date.now() + "_" + Math.floor(Math.random()*10000);
+            window.__updateCheckResolvers[cb] = resolve;
+            try { window.AndroidBridge.checkUpdate(url || "", cb); }
+            catch(e){ resolve({ ok:false, code:-1, error:String(e) }); }
+        });
+    };
+})();

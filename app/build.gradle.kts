@@ -12,7 +12,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = 22
-        versionName = "0.2.2" // 你的版本号
+        versionName = "0.2.2"
     }
 
     buildTypes {
@@ -25,7 +25,7 @@ android {
             )
         }
     }
-    
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -33,20 +33,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-
-    // ★ 第 2 步：剔除多余架构，只保留 arm64
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a")
-            isUniversalApk = false
-        }
-    }
 }
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.core:core-ktx:1.12.0")
-    // AndroidX 依赖已全部移除，仅保留原生环境
+    implementation("androidx.activity:activity-ktx:1.8.2")
 }

@@ -21,6 +21,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 object SheetImageExporter {
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val textPaintCached = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private const val MAX_NAME_LENGTH = 60
     private const val FONT_STACK = "sans-serif"
@@ -30,7 +33,6 @@ object SheetImageExporter {
     private const val LONG_SUFFIX = "-Full"
     private const val TRIM_PADDING = 40
     private const val MAX_PAGE_PIXELS = 12_000_000f
-    // ★ 已统一为 2000 万，与前端 style.js 的 MAX_LONG_PIXELS 对齐（记忆匣铁律，防 OOM）
     private const val MAX_LONG_PIXELS = 20_000_000.0
 
     // ============================ 入口 ============================
@@ -46,7 +48,6 @@ object SheetImageExporter {
             val rows = root.optInt("rows", 15).coerceIn(1, 15)
             val st = Style.from(root.optJSONObject("style"))
 
-            // ★ 关键：cols / rowsPerPage 在前端是顶层字段，不在 style 里
             st.cols = root.optInt("cols", st.cols).coerceIn(1, 20)
             st.rowsPerPage = root.optInt("rowsPerPage", st.rowsPerPage).coerceIn(1, 30)
 
@@ -89,7 +90,8 @@ object SheetImageExporter {
 
                     val bitmap = drawPageFast(
                         parsedPages[i], songName, rows, st, pageIndex, pageCount,
-                        infoItems, size, scale
+                        infoItems, size, scale,
+                        drawOverlay = true
                     ) ?: return fail("绘制失败")
 
                     val fileName = if (pageIndex == 0) "$safeName.png" else "$safeName-${pageIndex + 1}.png"
@@ -133,7 +135,7 @@ object SheetImageExporter {
         }
     }
 
-    // ============================ 长图（流式绘制 + 末尾裁剪） ============================
+    // ============================ 长图（先裁剪 + 后铺全局水印） ============================
 
     private fun writeLongImage(
         target: File,
@@ -154,7 +156,6 @@ object SheetImageExporter {
         val gap = (st.pad * 0.6f * scale).roundToInt().coerceAtLeast(8)
         val totalH = pageH * pages.size + gap * (pages.size - 1)
 
-        // 长图总像素超限时整体再缩一次
         var longScale = 1f
         val pixels = pageW.toDouble() * totalH.toDouble()
         if (pixels > MAX_LONG_PIXELS) {
@@ -164,21 +165,21 @@ object SheetImageExporter {
         val outH = max(1, (totalH * longScale).roundToInt())
 
         try {
-            // 使用 RGB_565 省一半内存，防 OOM
             val longBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.RGB_565)
             val canvas = Canvas(longBitmap)
             canvas.drawColor(argb(st.bg, 1f))
 
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
             var y = 0f
-            
-            // 1. 逐页绘制 (占总进度 0% - 80%)
+
+            // 1. 逐页绘制（drawOverlay = false：暂不画单页水印与噪点，便于裁剪）
             for (i in pages.indices) {
-                val pct = (i * 80) / pages.size
+                val pct = (i * 70) / pages.size
                 onProgress?.invoke("正在绘制第 ${i + 1} / ${pages.size} 页", pct)
 
                 val pageBmp = drawPageFast(
-                    pages[i], songName, rows, st, i, pageCount, infoItems, size, scale
+                    pages[i], songName, rows, st, i, pageCount, infoItems, size, scale,
+                    drawOverlay = false
                 ) ?: return false
 
                 val dstW = pageBmp.width * longScale
@@ -189,23 +190,28 @@ object SheetImageExporter {
                 y += dstH + gap * longScale
             }
 
-            // 2. 铺设长图全局水印 (占 80% - 85%)
-            onProgress?.invoke("正在铺设全局水印...", 82)
-            drawTiledWatermark(canvas, outW.toFloat(), outH.toFloat(), st)
-
-            // 3. 裁剪末尾空白区域 (占 85% - 92%)
-            onProgress?.invoke("正在裁剪空白区域...", 86)
+            // 2. 先裁剪底部空白（无全局水印/噪点干扰）
+            onProgress?.invoke("正在裁剪空白区域...", 75)
             val trimmedH = trimBottomBlank(longBitmap, argb(st.bg, 1f), onProgress)
             val finalBitmap = if (trimmedH < outH) {
                 Bitmap.createBitmap(longBitmap, 0, 0, outW, trimmedH)
             } else {
                 longBitmap
             }
+            val finalH = finalBitmap.height
 
-            // 4. 保存文件 (占 92% - 100%)
+            // 3. 在裁剪后的最终画布上铺全局水印 + 指纹 + 噪点
+            onProgress?.invoke("正在铺设全局水印...", 85)
+            val finalCanvas = Canvas(finalBitmap)
+            drawTiledWatermark(finalCanvas, outW.toFloat(), finalH.toFloat(), st)
+            val fpPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            drawFingerprintNoise(finalCanvas, outW.toFloat(), finalH.toFloat(), fpPaint)
+            drawAntiTheftNoise(finalCanvas, outW.toFloat(), finalH.toFloat(), fpPaint)
+
+            // 4. 保存
             onProgress?.invoke("正在保存图片文件...", 95)
             writeBitmap(finalBitmap, target)
-            
+
             if (finalBitmap !== longBitmap) finalBitmap.recycle()
             longBitmap.recycle()
             onProgress?.invoke("完成", 100)
@@ -222,8 +228,8 @@ object SheetImageExporter {
     // ============================ 末尾空白裁剪 ============================
 
     private fun trimBottomBlank(
-        bitmap: Bitmap, 
-        bgColor: Int, 
+        bitmap: Bitmap,
+        bgColor: Int,
         onProgress: ((String, Int) -> Unit)? = null
     ): Int {
         val w = bitmap.width
@@ -233,16 +239,14 @@ object SheetImageExporter {
         val bgR = Color.red(bgColor)
         val bgG = Color.green(bgColor)
         val bgB = Color.blue(bgColor)
-        
-        // ★ 关键优化：提高到 30，容忍抗锯齿造成的边缘颜色误差
-        val threshold = 30 
+
+        val threshold = 30
         val step = 4
 
         var lastContentY = -1
         var y = h - 1
         var scannedRows = 0
 
-        // 从底部往上扫描
         while (y >= 0) {
             if (rowHasContent(bitmap, y, w, bgR, bgG, bgB, threshold)) {
                 lastContentY = y
@@ -250,17 +254,18 @@ object SheetImageExporter {
             }
             y -= step
             scannedRows++
-            
-            // 安全兜底：如果扫了 500 行（即 2000 像素）全都是空的，就不扫了，避免超长图卡死
             if (scannedRows > 500) break
         }
 
-        // 如果全空，说明原来就没内容，不裁剪了
         if (lastContentY < 0) return h
 
-        // ★ 在找到的最底层内容下方，保留固定的留白 (60px)
         val padded = lastContentY + 60
-        return padded.coerceIn(1, h)
+        val result = padded.coerceIn(1, h)
+
+        println("[trimBottomBlank] outH=$h lastContentY=$lastContentY trimmed=$result")
+        onProgress?.invoke("裁剪: $h → $result", 78)
+
+        return result
     }
 
     private fun rowHasContent(
@@ -272,23 +277,19 @@ object SheetImageExporter {
         bgB: Int,
         threshold: Int
     ): Boolean {
-        // 步长设为 2 能更细致地扫描
-        val stepX = 2 
+        val stepX = 2
         var x = 0
-        
         while (x < w) {
             val c = bitmap.getPixel(x, y)
             val dr = kotlin.math.abs(Color.red(c) - bgR)
             val dg = kotlin.math.abs(Color.green(c) - bgG)
             val db = kotlin.math.abs(Color.blue(c) - bgB)
-            
-            if (dr > threshold || dg > threshold || db > threshold) {
-                return true
-            }
+            if (dr > threshold || dg > threshold || db > threshold) return true
             x += stepX
         }
         return false
     }
+
     // ============================ 尺寸计算 ============================
 
     private fun measure(rows: Int, st: Style, infoCount: Int): Size {
@@ -333,7 +334,8 @@ object SheetImageExporter {
     private fun drawPageFast(
         page: PageData, songName: String, rows: Int, st: Style,
         pageIndex: Int, pageCount: Int, infoItems: List<Pair<String, String>>,
-        size: Size, scale: Float
+        size: Size, scale: Float,
+        drawOverlay: Boolean = true
     ): Bitmap? {
         return try {
             val outW = max(1, (size.width * scale).roundToInt())
@@ -347,14 +349,12 @@ object SheetImageExporter {
             val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
             val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-            // 背景层
             drawVerticalGradient(canvas, size.width, size.height, st.bg, st.bgGlow)
             if (st.showStars) drawStars(canvas, size.width, size.height)
             drawBgPattern(canvas, size.width, size.height, st, fill, stroke)
             drawDeco(canvas, size.width, size.height, st, fill, stroke)
-            drawWatermark(canvas, size.width, size.height, st)
+            if (drawOverlay) drawWatermark(canvas, size.width, size.height, st)
 
-            // 标题
             textPaint.apply {
                 typeface = Typeface.create(FONT_STACK, Typeface.BOLD)
                 textSize = st.titleSize
@@ -363,7 +363,6 @@ object SheetImageExporter {
             }
             canvas.drawText(songName, size.width / 2f, st.pad - textPaint.fontMetrics.top, textPaint)
 
-            // 页码
             textPaint.apply {
                 typeface = Typeface.create(FONT_STACK, Typeface.NORMAL)
                 textSize = st.metaSize
@@ -377,13 +376,11 @@ object SheetImageExporter {
                 textPaint
             )
 
-            // 信息面板
             val infoTop = st.pad + size.headerH
             if (st.showInfoPanel && infoItems.isNotEmpty()) {
                 drawInfoPanel(canvas, st.pad, infoTop, size.bodyW, infoItems, st)
             }
 
-            // 网格区
             val bodyTop = infoTop + size.infoH
             val bodyLeft = st.pad
 
@@ -419,7 +416,6 @@ object SheetImageExporter {
                 }
             }
 
-            // 底部 Logo + 名称
             val footY = st.pad + size.headerH + size.infoH + size.bodyH + size.footerH / 2f
             val logoSize = st.logoSize * 1.6f
             val nameWidth = 90f
@@ -440,8 +436,9 @@ object SheetImageExporter {
                 textPaint
             )
 
-            // 防盗噪点
-            drawAntiTheftNoise(canvas, size.width, size.height, fill)
+            if (drawOverlay) {
+                drawAntiTheftNoise(canvas, size.width, size.height, fill)
+            }
 
             bitmap
         } catch (oom: OutOfMemoryError) {
@@ -633,7 +630,6 @@ object SheetImageExporter {
 
     // ============================ 水印 ============================
 
-    /** 单页水印：三重交替斜向铺满 */
     private fun drawWatermark(canvas: Canvas, width: Float, height: Float, st: Style) {
         if (!st.showWatermark) return
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -641,80 +637,69 @@ object SheetImageExporter {
             textSize = st.watermarkSize
             textAlign = Paint.Align.CENTER
         }
-        val stepX = st.watermarkSize * 11f
-        val stepY = st.watermarkSize * 7f
+        val stepX = st.watermarkSize * 12f
+        val stepY = st.watermarkSize * 8f
 
         canvas.save()
-        canvas.translate(width / 2f, height / 2f)
-        canvas.rotate(-30f)
+        canvas.clipRect(0f, 0f, width, height)
 
-        val diag = sqrt(width * width + height * height)
-        val halfW = diag / 2f + stepX
-        val halfH = diag / 2f + stepY
-
-        var rowIndex = 0
-        var y = -halfH
-        while (y <= halfH) {
-            val offset = if (rowIndex % 2 == 0) 0f else stepX / 2f
-            var x = -halfW + offset
-            var colIndex = 0
-            while (x <= halfW) {
-                val idx = (rowIndex * 7 + colIndex) % 3
+        var row = 0
+        var y = -stepY
+        while (y <= height + stepY) {
+            val offset = if (row % 2 == 0) 0f else stepX / 2f
+            var col = 0
+            var x = -stepX + offset
+            while (x <= width + stepX) {
+                val idx = (row * 7 + col) % 3
                 val (text, alpha) = when (idx) {
-                    0 -> APP_NAME to 0.06f
+                    0 -> APP_NAME to 0.055f
                     1 -> WATERMARK_TEXT to 0.05f
                     else -> WATERMARK_UID to 0.045f
                 }
                 textPaint.color = argb(st.watermarkColor, alpha)
                 canvas.drawText(text, x, y, textPaint)
                 x += stepX
-                colIndex++
+                col++
             }
             y += stepY
-            rowIndex++
+            row++
         }
         canvas.restore()
     }
 
-    /** 长图水印：整体重铺一次，跨页连贯 */
     private fun drawTiledWatermark(canvas: Canvas, width: Float, height: Float, st: Style) {
         if (!st.showWatermark) return
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(FONT_STACK, Typeface.NORMAL)
-            textSize = st.watermarkSize * 3f
+            textSize = st.watermarkSize * 2.8f
             textAlign = Paint.Align.CENTER
         }
-        val stepX = st.watermarkSize * 33f
-        val stepY = st.watermarkSize * 21f
+        val stepX = st.watermarkSize * 32f
+        val stepY = st.watermarkSize * 20f
 
         canvas.save()
-        canvas.translate(width / 2f, height / 2f)
-        canvas.rotate(-30f)
+        canvas.clipRect(0f, 0f, width, height)
 
-        val diag = sqrt(width * width + height * height)
-        val halfW = diag / 2f + stepX
-        val halfH = diag / 2f + stepY
-
-        var rowIndex = 0
-        var y = -halfH
-        while (y <= halfH) {
-            val offset = if (rowIndex % 2 == 0) 0f else stepX / 2f
-            var x = -halfW + offset
-            var colIndex = 0
-            while (x <= halfW) {
-                val idx = (rowIndex * 7 + colIndex) % 3
+        var row = 0
+        var y = -stepY
+        while (y <= height + stepY) {
+            val offset = if (row % 2 == 0) 0f else stepX / 2f
+            var col = 0
+            var x = -stepX + offset
+            while (x <= width + stepX) {
+                val idx = (row * 7 + col) % 3
                 val (text, alpha) = when (idx) {
                     0 -> APP_NAME to 0.06f
-                    1 -> WATERMARK_TEXT to 0.05f
-                    else -> WATERMARK_UID to 0.045f
+                    1 -> WATERMARK_TEXT to 0.055f
+                    else -> WATERMARK_UID to 0.05f
                 }
                 textPaint.color = argb(st.watermarkColor, alpha)
                 canvas.drawText(text, x, y, textPaint)
                 x += stepX
-                colIndex++
+                col++
             }
             y += stepY
-            rowIndex++
+            row++
         }
         canvas.restore()
     }
@@ -749,47 +734,66 @@ object SheetImageExporter {
         canvas.drawPath(path, fill)
     }
 
-    // ============================ 防盗噪点 ============================
+    private fun drawFingerprintNoise(c: Canvas, w: Float, h: Float, paint: Paint) {
+        val fp = "SkyMusic-OneStar-1283676246".toByteArray()
+        var seed = 0
+        for (b in fp) seed = seed * 31 + b.toInt()
+        paint.style = Paint.Style.FILL
+        paint.isAntiAlias = false
+        val block = 64
+        val wi = w.toInt()
+        val hi = h.toInt()
+        var y = 0
+        while (y < hi) {
+            var x = 0
+            while (x < wi) {
+                seed = seed * 1103515245 + 12345
+                if (((seed ushr 16) and 1) == 1) {
+                    paint.color = Color.argb(6, 255, 255, 255)
+                    c.drawRect(x.toFloat(), y.toFloat(), (x + 1).toFloat(), (y + 1).toFloat(), paint)
+                }
+                x += block
+            }
+            y += block
+        }
+    }
+
     private fun drawAntiTheftNoise(c: Canvas, w: Float, h: Float, paint: Paint) {
         val rnd = Random(20260101L)
         paint.style = Paint.Style.FILL
         paint.isAntiAlias = true
 
-        // ★ 极大提高数量：每 3000 像素撒一个点，铺满全图
         val count = ((w * h) / 3000f).toInt().coerceIn(3000, 30000)
 
         for (i in 0 until count) {
             val x = rnd.nextFloat() * w
             val y = rnd.nextFloat() * h
 
-            // ★ 制造更隐蔽的颜色，随机亮度 (修复了 nextInt 越界问题)
             val gray = rnd.nextInt(156) + 100
             paint.color = when (i % 5) {
-                0 -> android.graphics.Color.WHITE
-                1 -> android.graphics.Color.BLACK
-                2 -> android.graphics.Color.RED
-                3 -> android.graphics.Color.BLUE
-                else -> android.graphics.Color.rgb(gray, gray, gray)
+                0 -> Color.WHITE
+                1 -> Color.BLACK
+                2 -> Color.RED
+                3 -> Color.BLUE
+                else -> Color.rgb(gray, gray, gray)
             }
-            
-            // ★ 提高一点可见度，防止被当做纯背景色
+
             paint.alpha = 25
-            
-            // ★ 大小随机化，从 1x1 到 3x3 不等
+
             val size = rnd.nextFloat() * 2f + 1f
             c.drawRect(x, y, x + size, y + size, paint)
         }
 
-        // ★ 终极防盗：在图片中间极其隐蔽的地方，画一行半透明的作者指纹
         paint.style = Paint.Style.FILL
         paint.typeface = Typeface.create(FONT_STACK, Typeface.BOLD)
         paint.textSize = 40f
-        paint.color = android.graphics.Color.WHITE
-        paint.alpha = 15 // 极淡的暗纹，只有仔细看才能发现
+        paint.color = Color.WHITE
+        paint.alpha = 15
         paint.textAlign = Paint.Align.CENTER
-        
-        // 打上你的唯一标识
+
         c.drawText("SkyMusic © OneStar", w / 2f, h / 2f + 10f, paint)
+
+        drawFingerprintNoise(c, w, h, paint)
     }
 
     // ============================ 解析 ============================
@@ -848,7 +852,6 @@ object SheetImageExporter {
         return (r shl 16) or (g shl 8) or b
     }
 
-    /** 支持 #RRGGBB / #AARRGGBB / hsl(h,s%,l%) / rgb(r,g,b) */
     private fun rgb(input: String, fallback: Int): Int {
         val s = input.trim()
         if (s.isEmpty()) return fallback

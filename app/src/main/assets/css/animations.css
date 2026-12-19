@@ -30,8 +30,6 @@
     100% { opacity: 1; transform: translateY(0) scale(1) translateZ(0); filter: blur(0); }
 }
 
-/* 替换掉 animations.css 最末尾关于 result-card 的代码 */
-
 /* ★ 结果卡片：彻底移除动画，保持默认隐藏状态 */
 .result-card {
     display: none;
@@ -40,45 +38,44 @@
     filter: none;
     animation: none !important;
 }
-
-/* 当 JS 添加 .fade-in 时，直接显示，无动画 */
 .result-card.fade-in {
     display: block;
 }
-
-/* 移除时的状态 */
 .result-card.fade-out {
     display: none;
 }
 
-
 /* ==================== 1. 顶级顺滑按压反馈 ==================== */
+/* skill 合规：只动 transform/opacity，去 filter/inset 阴影 */
 .primary-btn, .action-btn, .preview-btn, .top-perm-capsule {
-    transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
-    will-change: transform, box-shadow;
+    transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1),
+                opacity 0.2s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
     transform: translateZ(0);
 }
-.primary-btn:active:not(:disabled), .action-btn:active:not(:disabled), 
+.primary-btn:active:not(:disabled), .action-btn:active:not(:disabled),
 .preview-btn:active:not(:disabled), .top-perm-capsule:active {
     transform: scale(0.96) translateZ(0);
-    filter: brightness(1.05);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15) inset;
+    opacity: 0.88;
 }
 
+/* 高频操作：去 rotate */
 .circle-btn {
-    transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
-    will-change: transform, box-shadow;
+    transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1),
+                opacity 0.2s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
 }
 .circle-btn:active {
-    transform: scale(0.9) translateZ(0);
-    filter: brightness(0.9);
+    transform: scale(0.92) translateZ(0);
+    opacity: 0.85;
 }
-
 
 /* ==================== 2. 卡片质感交互 ==================== */
 .model-card, .track-item, .setting-item, .info-row {
-    transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
-    will-change: transform, background, border-color;
+    transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1),
+                background-color 0.2s cubic-bezier(0.25, 1, 0.5, 1),
+                border-color 0.2s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
     transform: translateZ(0);
 }
 .model-card:active, .track-item:active, .info-row:active {
@@ -87,68 +84,70 @@
     border-color: rgba(125, 211, 252, 0.2) !important;
 }
 
-
 /* ==================== 3. 输入框丝滑发光 ==================== */
+/* 保留 focus 边框变化，去 box-shadow 发光（skill 禁发光） */
 .input-group input {
-    transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
-    will-change: box-shadow, border-color;
-    transform: translateZ(0);
+    transition: border-color 0.2s cubic-bezier(0.25, 1, 0.5, 1),
+                background-color 0.2s cubic-bezier(0.25, 1, 0.5, 1);
 }
 .input-group input:focus {
     border-color: rgba(125, 211, 252, 0.6);
-    box-shadow: 0 4px 20px rgba(125, 211, 252, 0.1);
 }
-
 
 /* ==================== 4. 微动效 ==================== */
 .filter-toggle-handle {
-    transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s ease;
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s ease;
 }
 .filter-toggle.active .filter-toggle-handle {
     transform: translateX(20px);
 }
 
-.model-card.active .model-indicator, 
+/* skill 合规：去掉 bounce 弹入，选中态静态显示 */
+.model-card.active .model-indicator,
 .track-item.active .check-circle {
-    animation: smoothBounceIn 0.4s cubic-bezier(0.25, 1, 0.5, 1) forwards;
-}
-@keyframes smoothBounceIn {
-    0% { transform: scale(0.7); opacity: 0; }
-    100% { transform: scale(1); opacity: 1; }
+    /* 无动画，直接显示 */
 }
 
+/* skill 合规：去掉无限流光动画，保留静态渐变底 */
 .btn-image {
-    background-size: 200% auto;
-    animation: smoothBtnFlow 5s linear infinite;
+    background-size: auto;
+    animation: none;
 }
-@keyframes smoothBtnFlow { 
-    0% { background-position: 0% 50%; } 
-    100% { background-position: 200% 50%; } 
-}
-
 
 /* ==================== 5. 设置页极简侧滑 ==================== */
 #settings-page {
     transform: translateX(30px) translateZ(0) !important;
     opacity: 0 !important;
-    transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.3s ease !important;
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1),
+                opacity 0.2s ease !important;
     will-change: transform, opacity;
 }
-#settings-page.show { 
-    transform: translateX(0) translateZ(0) !important; 
-    opacity: 1 !important; 
+#settings-page.show {
+    transform: translateX(0) translateZ(0) !important;
+    opacity: 1 !important;
 }
 
+/* 保险规则：删掉 opacity:0 隐藏，防止 .show 未加时永久不可见（本窗口踩坑） */
 .setting-item {
-    opacity: 0;
-    transform: translateY(10px) translateZ(0);
-    transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+    opacity: 1;
+    transform: none;
 }
-#settings-page.show .setting-item { opacity: 1; transform: translateY(0) translateZ(0); }
+#settings-page.show .setting-item { opacity: 1; transform: none; }
 
-#settings-page.show .setting-item:nth-child(1) { transition-delay: 0.05s; }
-#settings-page.show .setting-item:nth-child(2) { transition-delay: 0.10s; }
-#settings-page.show .setting-item:nth-child(3) { transition-delay: 0.15s; }
-#settings-page.show .setting-item:nth-child(4) { transition-delay: 0.20s; }
-#settings-page.show .setting-item:nth-child(5) { transition-delay: 0.25s; }
-#settings-page.show .setting-item:nth-child(6) { transition-delay: 0.30s; }
+/* skill 合规：去掉逐条 stagger 延迟（高频界面装饰） */
+#settings-page.show .setting-item:nth-child(1),
+#settings-page.show .setting-item:nth-child(2),
+#settings-page.show .setting-item:nth-child(3),
+#settings-page.show .setting-item:nth-child(4),
+#settings-page.show .setting-item:nth-child(5),
+#settings-page.show .setting-item:nth-child(6) {
+    transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
