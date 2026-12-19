@@ -67,15 +67,16 @@ internal object FloatingWindowHelpers {
     fun readLocalFileMeta(file: File): List<String> {
         return try {
             val head = readHeadText(file, 2048)
-            var name = Regex("\"name\"\\s*:\\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1)
+            var name = Regex("\"(?:name|songName)\"\s*:\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1)
                 ?: file.nameWithoutExtension.substringBefore("-")
-            var author = Regex("\"author\"\\s*:\\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1)
+            var author = Regex("\"(?:author|artist|composer|transcribedBy)\"\s*:\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1)
                 ?: file.nameWithoutExtension.substringAfter("-", "未知作者")
-            val bpm = Regex("\"bpm\"\\s*:\\s*(\\d+)").find(head)?.groupValues?.getOrNull(1) ?: "0"
-            var model = Regex("\"model\"\\s*:\\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1) ?: ""
+            val bpm = Regex("(?i)\"(?:bpm|tempo)\"\s*:\s*([0-9]+(?:\.[0-9]+)?)").find(head)?.groupValues?.getOrNull(1)
+                ?.substringBefore(".") ?: "…"
+            var model = Regex("\"(?:model|instrument)\"\s*:\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1) ?: ""
             if (model.isBlank() && name.contains(" || ")) model = name.substringAfter(" || ")
-            val notesCount = Regex("\"totalNotes\"\\s*:\\s*(\\d+)").find(head)?.groupValues?.getOrNull(1) ?: "…"
-            val durationSec = Regex("\"durationSec\"\\s*:\\s*([\\d.]+)").find(head)?.groupValues?.getOrNull(1)
+            val notesCount = Regex("\"totalNotes\"\s*:\s*(\d+)").find(head)?.groupValues?.getOrNull(1) ?: "…"
+            val durationSec = Regex("\"durationSec\"\s*:\s*([\d.]+)").find(head)?.groupValues?.getOrNull(1)
             val duration = if (durationSec != null) {
                 val sec = durationSec.toDoubleOrNull()?.toLong() ?: 0L
                 formatDurationMs(sec * 1000)
@@ -84,7 +85,7 @@ internal object FloatingWindowHelpers {
             if (name.isBlank()) name = file.nameWithoutExtension
             listOf(name, author, duration, notesCount, "", bpm, model)
         } catch (_: Exception) {
-            listOf(file.nameWithoutExtension, "未知作者", "…", "…", "", "0", "")
+            listOf(file.nameWithoutExtension, "未知作者", "…", "…", "", "…", "")
         }
     }
 
@@ -120,20 +121,21 @@ internal object FloatingWindowHelpers {
     fun parseLocalSheet(file: File): ParsedLocalSheet? {
         return try {
             val content = readCleanFileText(file)
-            val times = Regex("\"time\"\\s*:\\s*(\\d+)").findAll(content)
+            // 兼容 songNotes[{time,key}] 与 time/key 独立数组
+            val times = Regex("\"time\"\s*:\s*(\d+)").findAll(content)
                 .mapNotNull { it.groupValues.getOrNull(1)?.toLongOrNull() }
                 .toList()
-            val keys = Regex("\"key\"\\s*:\\s*\"1Key(\\d+)\"").findAll(content)
+            val keys = Regex("\"key\"\s*:\s*\"1Key(\d+)\"").findAll(content)
                 .mapNotNull { it.groupValues.getOrNull(1)?.toIntOrNull() }
                 .toList()
             if (times.isEmpty() || keys.isEmpty()) return null
 
-            var name = Regex("\"name\"\\s*:\\s*\"([^\"]*)\"").find(content)?.groupValues?.getOrNull(1)
+            var name = Regex("\"(?:name|songName)\"\s*:\s*\"([^\"]*)\"").find(content)?.groupValues?.getOrNull(1)
                 ?: file.nameWithoutExtension.substringBefore("-")
-            var author = Regex("\"author\"\\s*:\\s*\"([^\"]*)\"").find(content)?.groupValues?.getOrNull(1)
+            var author = Regex("\"(?:author|artist|composer|transcribedBy)\"\s*:\s*\"([^\"]*)\"").find(content)?.groupValues?.getOrNull(1)
                 ?: file.nameWithoutExtension.substringAfter("-", "未知作者")
-            val bpm = Regex("\"bpm\"\\s*:\\s*(\\d+)").find(content)?.groupValues?.getOrNull(1) ?: "0"
-            var model = Regex("\"model\"\\s*:\\s*\"([^\"]*)\"").find(content)?.groupValues?.getOrNull(1) ?: ""
+            val bpm = Regex("(?i)\"(?:bpm|tempo)\"\s*:\s*([0-9]+(?:\.[0-9]+)?)").find(content)?.groupValues?.getOrNull(1)?.substringBefore(".") ?: "…"
+            var model = Regex("\"(?:model|instrument)\"\s*:\s*\"([^\"]*)\"").find(content)?.groupValues?.getOrNull(1) ?: ""
             if (model.isBlank() && name.contains(" || ")) {
                 model = name.substringAfter(" || ")
             }
