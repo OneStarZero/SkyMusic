@@ -85,11 +85,11 @@ fun readLocalFileMeta(file: File): List<String> {
                 if (durationSec == null && times.isNotEmpty()) durationSec = (times.last() / 1000.0).toString()
             }
             if (durationSec != null) {
-                val sec = durationSec.toDoubleOrNull()?.toLong() ?: 0L
+                val sec = durationSec?.toDoubleOrNull()?.toLong() ?: 0L
                 duration = formatDurationMs(sec * 1000)
             }
         } else {
-            val sec = durationSec.toDoubleOrNull()?.toLong() ?: 0L
+            val sec = durationSec?.toDoubleOrNull()?.toLong() ?: 0L
             duration = formatDurationMs(sec * 1000)
         }
 
@@ -98,7 +98,7 @@ fun readLocalFileMeta(file: File): List<String> {
         if (model.isBlank() && name?.contains(" || ") == true) model = name!!.substringAfter(" || ")
         val bpmOut = bpm?.substringBefore(".") ?: "…"
 
-        listOf(name!!, author!!, duration, notesCount ?: "…", "", bpmOut, model)
+        listOf(name ?: file.nameWithoutExtension, author ?: "未知作者", duration, notesCount ?: "…", "", bpmOut, model)
     } catch (_: Exception) {
         listOf(file.nameWithoutExtension, "未知作者", "…", "…", "", "…", "")
     }
