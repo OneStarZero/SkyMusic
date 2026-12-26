@@ -59,52 +59,50 @@ internal object FloatingWindowHelpers {
     }
 
     /** 从文件头部 3KB 抽取元数据，无需全量解析 */
-    fun readLocalFileMeta(file: File): List<String> {
-        return try {
-            val head = readHeadText(file, 2048)
-            var name = Regex("\"(?:name|songName)\"\s*:\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1)
-            var author = Regex("\"(?:author|artist|composer|transcribedBy)\"\s*:\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1)
-            var bpm = Regex("(?i)\"(?:bpm|tempo)\"\s*:\s*([0-9]+(?:\.[0-9]+)?)").find(head)?.groupValues?.getOrNull(1)
-            var model = Regex("\"(?:model|instrument)\"\s*:\s*\"([^\"]*)\"").find(head)?.groupValues?.getOrNull(1) ?: ""
-            var notesCount = Regex("\"totalNotes\"\s*:\s*(\d+)").find(head)?.groupValues?.getOrNull(1)
-            var durationSec = Regex("\"durationSec\"\s*:\s*([\d.]+)").find(head)?.groupValues?.getOrNull(1)
+fun readLocalFileMeta(file: File): List<String> {
+    return try {
+        val head = readHeadText(file, 2048)
+        var name: String? = Regex(""" "(?:name|songName)"\s*:\s*"([^"]*)" """.trim()).find(head)?.groupValues?.getOrNull(1)
+        var author: String? = Regex(""" "(?:author|artist|composer|transcribedBy)"\s*:\s*"([^"]*)" """.trim()).find(head)?.groupValues?.getOrNull(1)
+        var bpm: String? = Regex("""(?i)"(?:bpm|tempo)"\s*:\s*([0-9]+(?:\.[0-9]+)?)""").find(head)?.groupValues?.getOrNull(1)
+        var model: String = Regex(""" "(?:model|instrument)"\s*:\s*"([^"]*)" """.trim()).find(head)?.groupValues?.getOrNull(1) ?: ""
+        var notesCount: String? = Regex(""""totalNotes"\s*:\s*(\d+)""").find(head)?.groupValues?.getOrNull(1)
+        var durationSec: String? = Regex(""""durationSec"\s*:\s*([\d.]+)""").find(head)?.groupValues?.getOrNull(1)
 
-            val missing = bpm == null || notesCount == null || durationSec == null
-            var duration = "…"
-            if (missing) {
-                val content = readCleanFileText(file)
-                if (name == null) name = Regex("\"(?:name|songName)\"\s*:\s*\"([^\"]*)\"").find(content)?.groupValues?.getOrNull(1)
-                if (author == null) author = Regex("\"(?:author|artist|composer|transcribedBy)\"\s*:\s*\"([^\"]*)\"").find(content)?.groupValues?.getOrNull(1)
-                if (bpm == null) bpm = Regex("(?i)\"(?:bpm|tempo)\"\s*:\s*([0-9]+(?:\.[0-9]+)?)").find(content)?.groupValues?.getOrNull(1)
-                if (model.isBlank()) model = Regex("\"(?:model|instrument)\"\s*:\s*\"([^\"]*)\"").find(content)?.groupValues?.getOrNull(1) ?: ""
-                if (notesCount == null) {
-                    val times = Regex("\"time\"\s*:\s*(\d+)").findAll(content)
-                        .mapNotNull { it.groupValues.getOrNull(1)?.toLongOrNull() }
-                        .toList()
-                    notesCount = times.size.takeIf { it > 0 }?.toString()
-                    if (durationSec == null && times.isNotEmpty()) {
-                        durationSec = (times.last() / 1000.0).toString()
-                    }
-                }
-                if (durationSec != null) {
-                    val sec = durationSec.toDoubleOrNull()?.toLong() ?: 0L
-                    duration = formatDurationMs(sec * 1000)
-                }
-            } else {
+        val missing = bpm == null || notesCount == null || durationSec == null
+        var duration = "…"
+        if (missing) {
+            val content = readCleanFileText(file)
+            if (name == null) name = Regex(""" "(?:name|songName)"\s*:\s*"([^"]*)" """.trim()).find(content)?.groupValues?.getOrNull(1)
+            if (author == null) author = Regex(""" "(?:author|artist|composer|transcribedBy)"\s*:\s*"([^"]*)" """.trim()).find(content)?.groupValues?.getOrNull(1)
+            if (bpm == null) bpm = Regex("""(?i)"(?:bpm|tempo)"\s*:\s*([0-9]+(?:\.[0-9]+)?)""").find(content)?.groupValues?.getOrNull(1)
+            if (model.isBlank()) model = Regex(""" "(?:model|instrument)"\s*:\s*"([^"]*)" """.trim()).find(content)?.groupValues?.getOrNull(1) ?: ""
+            if (notesCount == null) {
+                val times = Regex(""""time"\s*:\s*(\d+)""").findAll(content)
+                    .mapNotNull { it.groupValues.getOrNull(1)?.toLongOrNull() }
+                    .toList()
+                notesCount = times.size.takeIf { it > 0 }?.toString()
+                if (durationSec == null && times.isNotEmpty()) durationSec = (times.last() / 1000.0).toString()
+            }
+            if (durationSec != null) {
                 val sec = durationSec.toDoubleOrNull()?.toLong() ?: 0L
                 duration = formatDurationMs(sec * 1000)
             }
-
-            if (name.isNullOrBlank()) name = file.nameWithoutExtension.substringBefore("-")
-            if (author.isNullOrBlank()) author = file.nameWithoutExtension.substringAfter("-", "未知作者")
-            if (model.isBlank() && name.contains(" || ")) model = name.substringAfter(" || ")
-            val bpmOut = bpm?.substringBefore(".") ?: "…"
-
-            listOf(name!!, author!!, duration, notesCount ?: "…", "", bpmOut, model)
-        } catch (_: Exception) {
-            listOf(file.nameWithoutExtension, "未知作者", "…", "…", "", "…", "")
+        } else {
+            val sec = durationSec.toDoubleOrNull()?.toLong() ?: 0L
+            duration = formatDurationMs(sec * 1000)
         }
+
+        if (name.isNullOrBlank()) name = file.nameWithoutExtension.substringBefore("-")
+        if (author.isNullOrBlank()) author = file.nameWithoutExtension.substringAfter("-", "未知作者")
+        if (model.isBlank() && name.contains(" || ")) model = name.substringAfter(" || ")
+        val bpmOut = bpm?.substringBefore(".") ?: "…"
+
+        listOf(name!!, author!!, duration, notesCount ?: "…", "", bpmOut, model)
+    } catch (_: Exception) {
+        listOf(file.nameWithoutExtension, "未知作者", "…", "…", "", "…", "")
     }
+}
 
     fun readLocalFileInfo(file: File): List<String> {
         return try {
