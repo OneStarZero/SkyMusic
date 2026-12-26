@@ -95,7 +95,7 @@ fun readLocalFileMeta(file: File): List<String> {
 
         if (name.isNullOrBlank()) name = file.nameWithoutExtension.substringBefore("-")
         if (author.isNullOrBlank()) author = file.nameWithoutExtension.substringAfter("-", "未知作者")
-        if (model.isBlank() && name?.contains(" || ") == true) model = name?.substringAfter(" || ") ?: model
+        if (model.isBlank() && name?.contains(" || ") == true) model = name!!.substringAfter(" || ")
         val bpmOut = bpm?.substringBefore(".") ?: "…"
 
         listOf(name!!, author!!, duration, notesCount ?: "…", "", bpmOut, model)
